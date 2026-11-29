@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/zor-studio-app
+      - feature/android-compiler-v0.1
   pull_request:
     branches:
       - main
