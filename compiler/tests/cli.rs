@@ -46,13 +46,12 @@ fn analyze_command_rejects_multiple_paths() {
 
 #[test]
 fn analyze_command_reports_a_missing_file_without_panicking() {
-    let path = format!(
-        "{}/zor-cli-missing-{}-{}.zor",
-        std::env::temp_dir().display(),
-        std::process::id(),
-        std::thread::current().name().unwrap_or("test")
-    );
+    let path = std::env::temp_dir().join(format!(
+        "zor-cli-missing-{}.zor",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&path);
+    let path = path.to_string_lossy().into_owned();
 
     let output = run_zorc(&["analizar", &path]);
     assert_eq!(output.status.code(), Some(1));
