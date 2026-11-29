@@ -68,8 +68,8 @@ impl ZorStudio {
 fn check_indentation(source: &str) -> Vec<String> {
     let mut issues = Vec::new();
     for (index, line) in source.lines().enumerate() {
-        let leading = line.chars().take_while(|c| *c == ' ' || *c == '\\t').collect::<String>();
-        if leading.contains('\\t') {
+        let leading = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect::<String>();
+        if leading.contains('\t') {
             issues.push(format!("Línea {}: usa espacios, no tabuladores.", index + 1));
         } else if leading.len() % 4 != 0 {
             issues.push(format!("Línea {}: la indentación debe avanzar en bloques de 4 espacios.", index + 1));
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn accepts_four_space_indentation() {
-        assert!(check_indentation("definir x = 1\\nsi x es 1\\n    mostrar x\\n").is_empty());
+        assert!(check_indentation("definir x = 1\nsi x es 1\n    mostrar x\n").is_empty());
     }
 
     #[test]
