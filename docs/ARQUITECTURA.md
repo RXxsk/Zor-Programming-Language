@@ -2,114 +2,100 @@
 
 ## 1. Visión
 
-La arquitectura objetivo de Zor separa el lenguaje fuente, el frontend del compilador, la generación de código, el runtime y las herramientas de desarrollo.
+La arquitectura objetivo de Zor separa el lenguaje fuente, el frontend del compilador, el análisis de seguridad, la generación de código, el runtime y las herramientas.
 
 ```text
-Archivo .zor
-    |
-    v
-Lexer e indentación
-    |
-    v
-Parser
-    |
-    v
-AST
-    |
-    v
-Validación semántica
-    |
-    v
-Generador de Rust
-    |
-    v
-rustc / LLVM
-    |
-    v
-Ejecutable nativo
+Archivo .zor + manifiesto
+    -> Lexer / indentación
+    -> Parser / AST
+    -> Análisis semántico y de tipos
+    -> Comprobación de propiedad y préstamos
+    -> Análisis de capacidades
+    -> Generador de Rust seguro
+    -> rustc / LLVM
+    -> Ejecutable + metadatos
+    -> Runtime / Zor Shield / sandbox del SO
 ```
 
-El diagrama representa el flujo previsto. Las fases todavía no verificadas deben considerarse diseño, no implementación confirmada.
+Este flujo es diseño, no implementación confirmada.
 
 ## 2. Componentes
 
-### 2.1 Frontend
+### Frontend
+- Lexer, analizador de indentación, parser y AST.
+- Análisis semántico de nombres, tipos, ámbitos y retornos.
+- Comprobador de propiedad, préstamos, duración de referencias y concurrencia.
+- Análisis de capacidades y permisos requeridos por cada módulo.
 
-- **Lexer:** reconoce palabras clave, identificadores, literales y operadores.
-- **Analizador de indentación:** convierte niveles de cuatro espacios en límites estructurales.
-- **Parser:** valida la secuencia de tokens y construye el árbol sintáctico abstracto (AST).
-- **Validación semántica:** comprueba nombres, ámbitos, tipos, retornos y restricciones del lenguaje.
+### Generador
+El backend previsto genera Rust y compila con rustc/LLVM. El generador debe emitir Rust seguro por defecto y no utilizar `unsafe` para eludir restricciones de Zor.
 
-### 2.2 Generador de código
+### Runtime
+Proporciona valores dinámicos, operaciones y APIs acotadas. Las APIs sensibles reciben capacidades explícitas, no permisos globales implícitos.
 
-El backend previsto genera código Rust a partir del AST. La salida se compila mediante la cadena de herramientas Rust, que utiliza LLVM para generar código máquina en las plataformas compatibles.
+### Zor Shield
+Diseño de aislamiento. Los módulos con distintos niveles de confianza deben poder ejecutarse en procesos separados, con controles del SO, límites de recursos y comunicación IPC tipada. Separar funciones dentro de un proceso no es una frontera fuerte frente a código comprometido. Véase [ZOR_SHIELD.md](ZOR_SHIELD.md).
 
-La generación de Rust es una estrategia de implementación: Zor conserva su propia sintaxis, reglas y semántica. No es simplemente un alias o una capa de macros de Rust.
-
-### 2.3 Runtime
-
-El runtime proporciona la representación de valores dinámicos y las operaciones que no se resuelven directamente durante la generación. Su diseño incluye el tipo `ZorVal` y los tipos de datos documentados en [RUNTIME.md](RUNTIME.md).
-
-### 2.4 CLI
-
-El ejecutable `zorc` será el punto de entrada para crear proyectos, compilar archivos, ejecutar programas y consultar la versión.
-
-### 2.5 Zor Studio
-
-La aplicación gráfica prevista utiliza Rust con `eframe`/`egui`. Sus funciones objetivo son editor de archivos `.zor`, abrir/guardar, consola de salida y acceso a las operaciones de compilación.
+### CLI e IDE
+`zorc` coordinará creación, compilación y ejecución. Zor Studio se prevé con Rust, eframe y egui.
 
 ## 3. Organización de código objetivo
 
-La estructura propuesta para el código Rust es:
-
 ```text
-Cargo.toml
 src/
     main.rs
     ast.rs
     lexer.rs
     parser.rs
     semantic.rs
+    ownership.rs
+    capabilities.rs
     codegen.rs
     runtime/
         mod.rs
         value.rs
         builtins.rs
+        permissions.rs
+    shield/
+        mod.rs
+        broker.rs
+        ipc.rs
+        platform/
+            linux.rs
+            windows.rs
+            macos.rs
     studio.rs
 tests/
-    lexer/
-    parser/
-    codegen/
-    integration/
+    lexer/ parser/ semantic/ ownership/ capabilities/ shield/ codegen/ integration/
 docs/
 ejemplos/
 ```
 
-Esta estructura es una propuesta de organización inicial y puede ajustarse al estado real del código cuando se incorpore.
+Es una estructura propuesta y se ajustará al código real.
 
 ## 4. Decisiones arquitectónicas
 
 | Área | Decisión objetivo |
 |---|---|
-| Lenguaje de implementación | Rust |
-| Compilación | Generación de Rust y compilación con rustc/Cargo |
-| Backend de máquina | LLVM a través de rustc |
-| Gestión de memoria | Propiedad y préstamos de Rust; sin GC trazador propio como objetivo |
-| Sintaxis fuente | Español latino |
-| Bloques | Indentación exacta de cuatro espacios |
+| Implementación | Rust |
+| Backend | Rust y LLVM mediante rustc |
+| Memoria | Propiedad y préstamos definidos por Zor y verificados por el frontend |
+| Recolección | Sin GC trazador obligatorio |
+| Seguridad | Denegación por defecto y capacidades explícitas |
+| Aislamiento fuerte | Procesos separados y controles nativos del SO |
+| Comunicación | IPC tipado, validado y limitado |
 | Runtime | Valores dinámicos mediante `ZorVal` |
-| IDE | Rust, eframe y egui |
 
-**Zero-GC:** en esta documentación significa que no se diseña un recolector de basura tradicional para el runtime. No significa ausencia de asignaciones, ni garantiza por sí solo que toda la semántica dinámica pueda resolverse sin estructuras de apoyo.
+Zero-GC no significa ausencia de asignaciones ni imposibilidad de fugas lógicas. Véase [MODELO_MEMORIA.md](MODELO_MEMORIA.md).
 
 ## 5. Plataformas
 
-Windows 10/11 x86_64, Linux y macOS son objetivos declarados. ARM64 también se contempla como arquitectura objetivo. Cada combinación de sistema operativo y arquitectura requiere compilación y pruebas específicas; no se debe anunciar soporte verificado hasta disponer de CI o pruebas reproducibles.
+Windows, Linux y macOS son objetivos declarados, no soporte verificado. Los mecanismos de sandbox varían por plataforma; Zor Shield no debe afirmar aislamiento fuerte si el control correspondiente no está disponible.
 
 ## 6. Criterios de calidad
-
-- Errores léxicos, sintácticos y semánticos con ubicación de origen.
-- Salida de compilación reproducible.
-- Separación entre frontend, runtime y herramientas.
-- Pruebas unitarias por fase y pruebas de integración de extremo a extremo.
-- Documentación alineada con el comportamiento observado.
+- Diagnósticos con ubicación de origen.
+- Builds reproducibles.
+- Pruebas unitarias e integración.
+- Pruebas negativas de memoria, permisos y aislamiento.
+- Fuzzing de parser, runtime y protocolos IPC.
+- Documentación alineada con el comportamiento probado.
