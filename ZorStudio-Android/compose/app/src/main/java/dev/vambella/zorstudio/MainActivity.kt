@@ -551,9 +551,9 @@ private fun displayName(uri: Uri): String? =
 private fun checkIndentation(source: String): List<String> {
     val issues = mutableListOf<String>()
     source.lines().forEachIndexed { index, line ->
-        val leading = line.takeWhile { it == ' ' || it == '\\t' }
+        val leading = line.takeWhile { it == ' ' || it == '\t' }
         when {
-            '\\t' in leading -> issues += "Línea ${index + 1}: usa espacios, no tabuladores."
+            '\t' in leading -> issues += "Línea ${index + 1}: usa espacios, no tabuladores."
             leading.length % 4 != 0 -> issues += "Línea ${index + 1}: la indentación debe avanzar en bloques de 4 espacios."
         }
     }
