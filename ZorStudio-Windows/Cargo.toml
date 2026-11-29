@@ -1,0 +1,12 @@
+[package]
+name = "zor-studio-windows"
+version = "0.1.0"
+edition = "2021"
+description = "Entorno de desarrollo de Zor para Windows"
+
+[[bin]]
+name = "zor-studio"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"
