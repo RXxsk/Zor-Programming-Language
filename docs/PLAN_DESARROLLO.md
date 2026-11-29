@@ -6,8 +6,8 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Documentación fundacional.
 - [x] Diseño inicial de memoria segura.
 - [x] Diseño inicial de seguridad por capacidades y Zor Shield.
-- [ ] Licencia y política de contribución.
-- [ ] Estructura Cargo, versiones, formato, lint y CI.
+- [x] Licencia y política de contribución.
+- [x] Estructura Cargo, versiones, formato, lint y CI.
 
 ## Etapa 1 — Especificación formal
 - [ ] Gramática léxica y sintáctica.

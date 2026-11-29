@@ -1,0 +1,4 @@
+# Configuración de Cargo para Zor (Etapa 0).
+# No se fijan flags inseguros ni se permite `unsafe` en el código generado.
+[build]
+rustflags = ["-D", "warnings"]
