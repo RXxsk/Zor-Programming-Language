@@ -1,5 +1,5 @@
 use eframe::egui;
-use std::{fs, path::PathBuf};
+use std::fs;
 
 const STARTER: &str = "# Mi primer programa en Zor\n\ndefinir mensaje = \"Hola desde Zor Studio\"\nmostrar mensaje\n";
 
@@ -22,10 +22,6 @@ impl Default for ZorStudio {
 }
 
 impl ZorStudio {
-    fn with_path(path: PathBuf) -> Self {
-        Self { file_path: path.display().to_string(), ..Self::default() }
-    }
-
     fn new_file(&mut self) {
         self.source = String::new();
         self.file_path = "programa.zor".to_owned();
@@ -171,21 +167,4 @@ impl eframe::App for ZorStudio {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions::default();
     eframe::run_native("Zor Studio", options, Box::new(|_cc| Ok(Box::new(ZorStudio::default()))))
-}
-
-#[cfg(target_os = "android")]
-#[no_mangle]
-fn android_main(app: android_activity::AndroidApp) {
-    let path = app.internal_data_path()
-        .unwrap_or_else(|| PathBuf::from("/data/local/tmp"))
-        .join("programa.zor");
-    let options = eframe::NativeOptions {
-        android_app: Some(app),
-        ..Default::default()
-    };
-    let _ = eframe::run_native(
-        "Zor Studio",
-        options,
-        Box::new(|_cc| Ok(Box::new(ZorStudio::with_path(path)))),
-    );
 }
