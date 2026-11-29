@@ -1,0 +1,40 @@
+name: Zor Studio - Debug Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUSTFLAGS: -C target-feature=+crt-static
+
+concurrency:
+  group: debug-windows-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ZorStudio-Windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run tests
+        run: cargo test
+      - name: Build Windows executable
+        run: cargo build --release
+      - name: Stage executable
+        shell: pwsh
+        working-directory: .
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "ZorStudio-Windows/target/release/zor-studio.exe" "dist/Zor-Studio-Windows-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zor-studio-windows
+          path: dist/Zor-Studio-Windows-x64.exe
+          if-no-files-found: error
+          retention-days: 30

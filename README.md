@@ -34,6 +34,17 @@
 - [Plan de desarrollo](docs/PLAN_DESARROLLO.md)
 - [Ejemplo: Hola, mundo](ejemplos/hola_mundo.zor)
 
+## Zor Studio
+
+La primera versión del entorno gráfico está organizada por plataforma:
+
+- [Zor Studio para Windows](ZorStudio-Windows/README.md)
+- [Zor Studio para Android](ZorStudio-Android/README.md)
+- [Zor Studio para Linux](ZorStudio-Linux/README.md)
+- [Compilación, pruebas y Releases](docs/ZOR_STUDIO_CI.md)
+
+La versión inicial incluye edición de archivos `.zor`, apertura/guardado por ruta local y revisión básica de indentación. Todavía no ejecuta ni compila programas Zor: esa integración depende de que el compilador esté implementado.
+
 ## Herramientas previstas
 
 | Componente | Responsabilidad |
