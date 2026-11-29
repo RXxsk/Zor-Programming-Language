@@ -188,4 +188,22 @@ mod tests {
     fn reports_unknown_characters() {
         assert!(lex("mostrar @").is_err());
     }
+
+    #[test]
+    fn reports_unknown_escape_sequences() {
+        let errors = lex("mostrar \"texto\\q\"").unwrap_err();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].kind, DiagnosticKind::Lexical);
+        assert!(errors[0].message.contains("escape"));
+    }
+
+    #[test]
+    fn counts_unicode_columns_by_character_not_utf8_byte() {
+        let tokens = lex("mostrar ñ").unwrap();
+        let identifier = tokens.iter().find(|token| {
+            matches!(&token.kind, TokenKind::Identifier(name) if name == "ñ")
+        }).unwrap();
+        assert_eq!(identifier.span.start.column, 9);
+        assert_eq!(identifier.span.end.column, 10);
+    }
 }
