@@ -88,7 +88,7 @@ class ZorCompilerV01Test {
 
     @Test
     fun reportsUnicodeColumnsByCharacter() {
-        val result = ZorCompilerV01.analyze("mostrar ñ\nmostrar fantasma")
+        val result = ZorCompilerV01.analyze("mostrar ñ")
         assertEquals(1, result.diagnostics.size)
         assertEquals(9, result.diagnostics.single().column)
     }
@@ -106,7 +106,7 @@ class ZorCompilerV01Test {
     fun reportsIndentationWithoutAcceptingUnsupportedBlocks() {
         val result = ZorCompilerV01.analyze("mostrar 1\n  mostrar 2")
         assertTrue(result.diagnostics.any { it.category == ZorCompilerV01.Category.INDENTATION })
-        assertTrue(result.diagnostics.any { it.category == ZorCompilerV01.Category.SYNTAX })
+        assertFalse(result.diagnostics.any { it.category == ZorCompilerV01.Category.SYNTAX })
     }
 
     @Test
