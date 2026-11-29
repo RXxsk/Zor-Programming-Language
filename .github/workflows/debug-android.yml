@@ -57,6 +57,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: zor-studio-android
-          path: dist/Zor-Studio-Android-arm64-debug.apk
+          path: dist/Zor-Studio-Android-universal-debug.apk
           if-no-files-found: error
           retention-days: 30
