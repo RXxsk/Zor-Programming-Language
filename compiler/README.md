@@ -19,8 +19,10 @@ Consulta [FRONTEND_V0_1.md](../docs/FRONTEND_V0_1.md) para conocer exactamente e
 
 Requiere Rust estable y no usa dependencias externas.
 
+Ejecuta estos comandos desde la raíz del repositorio:
+
 ```sh
 cargo test --manifest-path compiler/Cargo.toml
 cargo run --manifest-path compiler/Cargo.toml -- --version
-cargo run --manifest-path compiler/Cargo.toml -- analizar ../ejemplos/hola_mundo.zor
+cargo run --manifest-path compiler/Cargo.toml -- analizar ejemplos/hola_mundo.zor
 ```
