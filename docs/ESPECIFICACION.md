@@ -8,7 +8,7 @@ Este documento consolida el diseño del lenguaje compartido por su creador. Es u
 
 ## 1. Filosofía
 
-Zor busca una sintaxis minimalista y legible en español latino. El lenguaje es imperativo, estructurado y procedimental, con construcciones previstas para concurrencia.
+Zor busca una sintaxis minimalista y legible en español latino. El lenguaje es imperativo, estructurado y procedimental, con construcciones previstas para concurrencia. La seguridad debe ser una propiedad predeterminada del lenguaje y sus herramientas, no una opción que el programador tenga que recordar activar.
 
 ## 2. Reglas léxicas y de formato
 
@@ -81,9 +81,24 @@ El diseño contempla bloques `intentar` y ramas `si falla`. Queda por formalizar
 
 ## 8. Concurrencia
 
-Se contemplan las construcciones `en paralelo` y `hilo`. La semántica precisa —captura de variables, propiedad de datos, sincronización, cancelación, orden de ejecución y manejo de fallos— deberá definirse antes de considerar estable esta parte del lenguaje.
+Se contemplan las construcciones `en paralelo` y `hilo`. La semántica precisa —captura de variables, propiedad de datos, sincronización, cancelación, orden de ejecución y manejo de fallos— deberá definirse antes de considerar estable esta parte. El modelo seguro debe impedir data races y exigir transferencia de propiedad o sincronización explícita para estado compartido.
 
-## 9. Biblioteca estándar prevista
+## 9. Requisitos de seguridad del lenguaje
+
+Los siguientes son objetivos normativos para el subconjunto seguro de Zor; quedan pendientes de formalización e implementación:
+
+- Propiedad y préstamos comprobados estáticamente para prevenir uso después de liberar, doble liberación, referencias colgantes y aliasing mutable inválido.
+- Mutabilidad explícita y datos inmutables por defecto.
+- Sin punteros crudos ni aritmética de punteros en código seguro.
+- Comprobación de límites de colecciones y política definida para desbordamientos.
+- Capacidades y permisos explícitos; denegación por defecto.
+- Ningún acceso ambiental implícito a cámara, micrófono, archivos, procesos o red.
+- Comunicación entre módulos mediante interfaces tipadas y autorizadas.
+- Operaciones nativas/FFI inseguras detrás de fronteras explícitas y revisables.
+
+La propuesta de sintaxis de permisos y módulos está en [Zor Shield](ZOR_SHIELD.md). No es todavía gramática oficial.
+
+## 10. Biblioteca estándar prevista
 
 Se han descrito las siguientes capacidades:
 
@@ -94,9 +109,9 @@ Se han descrito las siguientes capacidades:
 - `longitud`.
 - `rango`.
 
-Sus firmas, tipos de retorno, errores y garantías de portabilidad deberán especificarse en documentos de API y pruebas.
+Las APIs de sistema deberán requerir capacidades específicas, validar entradas, imponer límites y devolver errores tipados. Sus firmas, tipos de retorno, errores y garantías de portabilidad deberán especificarse en documentos de API y pruebas.
 
-## 10. Ejemplo introductorio
+## 11. Ejemplo introductorio
 
 ```zor
 mostrar "Hola, mundo desde Zor"
@@ -104,6 +119,6 @@ mostrar "Hola, mundo desde Zor"
 
 Este ejemplo ilustra la forma prevista de una instrucción de salida. Su ejecución real dependerá de que el intérprete/compilador correspondiente esté disponible.
 
-## 11. Compatibilidad y evolución
+## 12. Compatibilidad y evolución
 
 La versión 3.0.0 se usa como línea base documental. Cualquier cambio incompatible deberá registrarse en el historial de cambios y reflejarse en gramática, ejemplos, documentación y pruebas.
