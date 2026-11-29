@@ -1,0 +1,57 @@
+package dev.vambella.zorstudio.git
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class GitRepositoryManagerTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun initializeStageAndCommitCreatesRealHistory() {
+        val project = temporaryFolder.newFolder("project")
+        val manager = GitRepositoryManager(project)
+
+        val initial = manager.initialize()
+        assertTrue(initial.initialized)
+        assertTrue(initial.branch.isNotBlank())
+
+        project.resolve("principal.zor").writeText("mostrar \"Hola\"\n")
+        val staged = manager.stageAll()
+        assertEquals(1, staged.changes.size)
+        assertTrue(staged.changes.single().status.contains("preparado"))
+
+        val committed = manager.commit("primer commit")
+        assertTrue(committed.changes.isEmpty())
+        assertEquals(1, committed.commits.size)
+        assertEquals("primer commit", committed.commits.first().shortMessage)
+    }
+
+    @Test
+    fun unstageReturnsNewFileToUntrackedState() {
+        val project = temporaryFolder.newFolder("unstage")
+        val manager = GitRepositoryManager(project)
+        manager.initialize()
+        project.resolve("nuevo.zor").writeText("mostrar 1\n")
+
+        manager.stage("nuevo.zor")
+        val result = manager.unstage("nuevo.zor")
+
+        assertTrue(result.changes.any { it.path == "nuevo.zor" && it.status == "Sin seguimiento" })
+    }
+
+    @Test
+    fun cloneRejectsNonHttpsUrlsBeforeNetworkAccess() {
+        val project = temporaryFolder.newFolder("clone")
+        val manager = GitRepositoryManager(project)
+
+        val error = runCatching { manager.cloneRepository("http://example.com/repo.git") }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertFalse(project.resolve(".git").exists())
+    }
+}
