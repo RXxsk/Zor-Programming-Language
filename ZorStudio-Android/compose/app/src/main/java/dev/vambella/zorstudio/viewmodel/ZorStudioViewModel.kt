@@ -50,7 +50,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun seedProject() {
         val files = listOf(
-            ZorFileNode("src/principal.zor", "# Proyecto inicial Zor\ndefinir mensaje = \"Hola desde Zor Studio\"\nmostrar mensaje\n"),
+            ZorFileNode("src/principal.zor", "definir mensaje = \"Hola desde Zor Studio\"\nmostrar mensaje\n"),
             ZorFileNode("src/red_api.zor", "# Ejemplo de integración web\nintentar\n    mostrar \"Configura el módulo de red\"\nsi falla\n    mostrar \"Error de red\"\n"),
             ZorFileNode("ejemplos/concurrencia.zor", "# Ejemplo de concurrencia\nen paralelo\n    hilo primero\n        mostrar \"Hola desde hilo 1\"\n"),
             ZorFileNode("zor.config.json", "{\n  \"name\": \"Proyecto Zor\",\n  \"author\": \"A. Vambella Dev\"\n}"),
@@ -114,9 +114,16 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun analyze() {
-        val issues = ZorSourceAnalyzer.checkIndentation(_state.value.editorText)
+        val result = ZorSourceAnalyzer.analyze(_state.value.editorText)
+        val issues = result.diagnostics.map { it.toString() }
         _state.update { it.copy(diagnostics = issues) }
-        appendTerminal(if (issues.isEmpty()) "Análisis de sangría: sin incidencias." else "Análisis: ${issues.size} incidencia(s) de sangría.", issues.isNotEmpty())
+        val summary = if (result.successful) {
+            "Análisis Zor v0.1 correcto: " + result.symbolCount + " símbolo(s). No ejecuta ni genera código nativo."
+        } else {
+            "Análisis Zor v0.1: " + issues.size + " diagnóstico(s)."
+        }
+        appendTerminal(summary, issues.isNotEmpty())
+        issues.forEach { appendTerminal(it, true) }
     }
 
     fun executePreview() {
