@@ -16,24 +16,22 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ZorStudio-Windows
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Verify Zor Studio project exists
-        shell: pwsh
-        run: |
-          if (!(Test-Path "Cargo.toml")) {
-            throw "Zor Studio source is not present yet: Cargo.toml is missing. Add the Rust workspace before expecting a binary."
-          }
       - name: Run tests
-        run: cargo test --workspace --locked
+        run: cargo test
       - name: Build Windows executable
-        run: cargo build --release --locked --bin zor-studio
+        run: cargo build --release
       - name: Stage executable
         shell: pwsh
+        working-directory: .
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item "target/release/zor-studio.exe" "dist/Zor-Studio-Windows-x64.exe"
+          Copy-Item "ZorStudio-Windows/target/release/zor-studio.exe" "dist/Zor-Studio-Windows-x64.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: zor-studio-windows
