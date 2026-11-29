@@ -1,6 +1,11 @@
 package dev.vambella.zorstudio
 
 import android.os.Bundle
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -147,31 +152,129 @@ private fun GlassCard(dark: Boolean, modifier: Modifier = Modifier, content: @Co
 
 @Composable
 private fun ExplorerScreen(state: StudioUiState, vm: ZorStudioViewModel) {
-    Column(Modifier.fillMaxSize()) {
-    ScreenTitle("Explorador", "Proyecto local · almacenamiento privado") {
-        IconButton(onClick = { vm.showCreateDialog(true) }) { Icon(Icons.Rounded.Add, "Nuevo archivo") }
-    }
-    OutlinedTextField(state.search, vm::setSearch, Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-        placeholder = { Text("Buscar archivos") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
-    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
-        val filtered = state.files.filter { it.path.contains(state.search, true) }
-        items(filtered, key = { it.path }) { file ->
-            Row(Modifier.fillMaxWidth().clickable { vm.selectFile(file.path); vm.setSection(StudioSection.CODE) }
-                .padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (file.path.endsWith(".zor")) Icons.Rounded.Code else Icons.Rounded.InsertDriveFile, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(file.name, fontSize = 13.sp, fontWeight = if (file.path == state.activePath) FontWeight.Bold else FontWeight.Normal)
-                    Text(file.path, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (file.path == state.activePath) Icon(Icons.Rounded.Check, null, modifier = Modifier.size(17.dp))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    val openDocument = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val name = queryDisplayName(context, uri) ?: "importado.zor"
+                val content = context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().toString(Charsets.UTF_8)
+                } ?: error("No se pudo leer el archivo.")
+                vm.importFile(name, content)
+            }.onFailure {
+                vm.reportExplorerError("No se pudo abrir el archivo: ${it.message ?: "error de lectura"}")
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .16f))
         }
     }
+    val exportDocument = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val file = state.files.firstOrNull { it.path == state.activePath && !it.isDirectory }
+            if (file != null) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(file.content.toByteArray(Charsets.UTF_8))
+                    } ?: error("No se pudo escribir el archivo.")
+                }.onFailure {
+                    vm.reportExplorerError("No se pudo exportar el archivo: ${it.message ?: "error de escritura"}")
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Explorador", "Proyecto local · almacenamiento privado") {
+            IconButton(onClick = { openDocument.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Rounded.FileOpen, "Abrir archivo")
+            }
+            IconButton(
+                onClick = {
+                    val fileName = state.files.firstOrNull { it.path == state.activePath }?.name
+                    if (fileName != null) exportDocument.launch(fileName)
+                },
+                enabled = state.files.any { it.path == state.activePath && !it.isDirectory }
+            ) {
+                Icon(Icons.Rounded.FileDownload, "Exportar archivo")
+            }
+            IconButton(onClick = { vm.showCreateDialog(true) }) {
+                Icon(Icons.Rounded.Add, "Nuevo archivo")
+            }
+        }
+        OutlinedTextField(
+            state.search, vm::setSearch, Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            placeholder = { Text("Buscar archivos") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            singleLine = true
+        )
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+            val filtered = state.files.filter { it.path.contains(state.search, true) }
+            items(filtered, key = { it.path }) { file ->
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        vm.selectFile(file.path)
+                        vm.setSection(StudioSection.CODE)
+                    }.padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (file.path.endsWith(".zor")) Icons.Rounded.Code else Icons.Rounded.InsertDriveFile,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(file.name, fontSize = 13.sp, fontWeight = if (file.path == state.activePath) FontWeight.Bold else FontWeight.Normal)
+                        Text(file.path, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (file.path == state.activePath) {
+                        Icon(Icons.Rounded.Check, null, modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = { pendingDelete = file.path }) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            "Eliminar ${file.name}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .16f))
+            }
+        }
+    }
+
+    if (pendingDelete != null) {
+        val target = pendingDelete!!
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Eliminar archivo") },
+            text = { Text("¿Quieres eliminar ${target.substringAfterLast('/')} del proyecto? Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteFile(target)
+                    pendingDelete = null
+                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+            },
+            containerColor = MaterialTheme.colorScheme.surface
+        )
     }
 }
 
+private fun queryDisplayName(context: Context, uri: Uri): String? {
+    return context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index) else null
+            } else null
+        }
+}
 @Composable
 private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     Column(Modifier.fillMaxSize()) {
