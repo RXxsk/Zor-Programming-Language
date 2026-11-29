@@ -16,50 +16,40 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ZorStudio-Android
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
           accept-android-sdk-licenses: true
-      - name: Install Rust Android target and cargo-apk
-        working-directory: .
+      - name: Install Rust toolchain for shared validation tests
         run: |
-          rustup target add aarch64-linux-android
-          cargo install cargo-apk --locked
-      - name: Install Linux libraries for host-side Rust tests
-        working-directory: .
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxinerama-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev
-      - name: Run platform-independent validation tests
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Run platform-independent Zor validation tests
+        working-directory: ZorStudio-Android
         run: |
           rustc --edition=2021 --test src/validation.rs -o /tmp/zor-validation-tests
           /tmp/zor-validation-tests
-      - name: Build Android debug APK
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-        run: cargo apk build --target aarch64-linux-android
+      - name: Build Android Compose debug APK
+        working-directory: ZorStudio-Android/compose
+        run: gradle --no-daemon :app:assembleDebug
       - name: Validate and stage APK
-        working-directory: .
         run: |
           set -euo pipefail
-          APK="$(find ZorStudio-Android/target -type f -name 'zor-studio-android.apk' -path '*debug*' -print -quit)"
-          test -n "$APK" || { echo "::error::cargo-apk did not produce a debug APK."; exit 1; }
-          test -s "$APK" || { echo "::error::APK is empty."; exit 1; }
+          APK="ZorStudio-Android/compose/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || { echo "::error::Compose debug APK was not generated."; exit 1; }
 
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/zor-apk-badging.txt
-          grep -F "package: name='dev.vambella.zorstudio'" /tmp/zor-apk-badging.txt
-          "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | tee /tmp/zor-apk-manifest.txt
-          grep -F 'android.app.NativeActivity' /tmp/zor-apk-manifest.txt
-          grep -E 'android:hasCode\(0x0101000c\)=\(type 0x12\)0x0([[:space:]]|$)' /tmp/zor-apk-manifest.txt
-          unzip -Z1 "$APK" | grep -Fx "lib/arm64-v8a/libzor_studio_android.so"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/zor-compose-badging.txt
+          grep -F "package: name='dev.vambella.zorstudio'" /tmp/zor-compose-badging.txt
+          "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | tee /tmp/zor-compose-manifest.txt
+          grep -F 'dev.vambella.zorstudio.MainActivity' /tmp/zor-compose-manifest.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
 
