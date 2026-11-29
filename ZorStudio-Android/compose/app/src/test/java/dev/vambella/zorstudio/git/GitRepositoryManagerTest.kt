@@ -78,6 +78,42 @@ class GitRepositoryManagerTest {
         assertTrue(error is IllegalArgumentException)
     }
 
+
+
+    @Test
+    fun cloneReplacementKeepsPreviousProjectAsRecoverableBackup() {
+        val parent = temporaryFolder.newFolder("clone-replacement")
+        val project = parent.resolve("project").apply { mkdirs() }
+        val staging = parent.resolve("project-clone-staging").apply { mkdirs() }
+        val backup = parent.resolve("project-previous-test")
+
+        project.resolve("local-only.txt").writeText("datos anteriores")
+        staging.resolve("README.md").writeText("repositorio remoto")
+
+        GitRepositoryManager(project).activateCloneForTest(staging, backup)
+
+        assertEquals("repositorio remoto", project.resolve("README.md").readText())
+        assertTrue(backup.resolve("local-only.txt").exists())
+        assertEquals("datos anteriores", backup.resolve("local-only.txt").readText())
+    }
+
+    @Test
+    fun cloneReplacementRestoresPreviousProjectWhenStagingCannotBeActivated() {
+        val parent = temporaryFolder.newFolder("clone-rollback")
+        val project = parent.resolve("project").apply { mkdirs() }
+        val staging = parent.resolve("missing-staging")
+        val backup = parent.resolve("project-previous-test")
+        project.resolve("local-only.txt").writeText("datos anteriores")
+
+        val error = runCatching {
+            GitRepositoryManager(project).activateCloneForTest(staging, backup)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertEquals("datos anteriores", project.resolve("local-only.txt").readText())
+        assertFalse(backup.exists())
+    }
+
     @Test
     fun cloneRejectsEmbeddedCredentialsBeforeNetworkAccess() {
         val project = temporaryFolder.newFolder("clone-credentials")
