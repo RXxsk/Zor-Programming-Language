@@ -116,7 +116,7 @@ impl eframe::App for ZorStudio {
         let muted = egui::Color32::from_rgb(154, 168, 186);
 
         egui::TopBottomPanel::top("topbar")
-            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(18.0, 12.0)))
+            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(18, 12)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("◈").size(25.0).strong().color(accent));
@@ -153,7 +153,7 @@ impl eframe::App for ZorStudio {
             });
 
         egui::TopBottomPanel::bottom("statusbar")
-            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(16.0, 8.0)))
+            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(16, 8)))
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("●").color(egui::Color32::from_rgb(105, 197, 139)));
@@ -173,7 +173,7 @@ impl eframe::App for ZorStudio {
                 .resizable(true)
                 .default_width(238.0)
                 .width_range(190.0..=320.0)
-                .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::same(16.0)))
+                .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::same(16)))
                 .show(ctx, |ui| {
                     ui.label(egui::RichText::new("ESPACIO DE TRABAJO").size(10.0).strong().color(muted));
                     ui.add_space(12.0);
@@ -210,7 +210,7 @@ impl eframe::App for ZorStudio {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(16, 19, 25)).inner_margin(egui::Margin::same(18.0)))
+            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(16, 19, 25)).inner_margin(egui::Margin::same(18)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading(if compact { "programa.zor" } else { "Editor" });
@@ -224,7 +224,7 @@ impl eframe::App for ZorStudio {
                 egui::Frame::none()
                     .fill(egui::Color32::from_rgb(18, 23, 32))
                     .rounding(egui::Rounding::same(12.0))
-                    .inner_margin(egui::Margin::same(14.0))
+                    .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
                         let editor_height = ui.available_height().max(240.0);
                         ui.add_sized(
