@@ -110,6 +110,12 @@ class ZorCompilerV01Test {
     }
 
     @Test
+    fun recoversAndReportsMultipleSyntaxErrors() {
+        val result = ZorCompilerV01.analyze("mostrar\nxyz\n")
+        assertEquals(2, result.diagnostics.count { it.category == ZorCompilerV01.Category.SYNTAX })
+    }
+
+    @Test
     fun acceptsEmptyProgram() {
         val result = ZorCompilerV01.analyze("")
         assertTrue(result.successful)
