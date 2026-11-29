@@ -355,21 +355,139 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 
 @Composable
 private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
-    Column(Modifier.fillMaxSize()) {
-    ScreenTitle("Control de versiones", "Estado de integración")
-    GlassCard(state.darkTheme) {
-        Text("Git no está conectado", fontWeight = FontWeight.SemiBold)
-        Text("Los archivos viven en el almacenamiento privado de la aplicación. Esta pantalla no crea commits ni modifica repositorios.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LaunchedEffect(state.activeSection) {
+        if (state.activeSection == StudioSection.GIT) vm.refreshGit()
     }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-        items(state.files) { file ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.InsertDriveFile, null, modifier = Modifier.size(18.dp))
-                Text(file.path, Modifier.weight(1f).padding(start = 10.dp), fontSize = 12.sp)
-                Text("LOCAL", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Control de versiones", if (state.gitInitialized) "Repositorio · ${state.gitBranch}" else "Git local · HTTPS") {
+            IconButton(onClick = vm::refreshGit, enabled = !state.gitBusy) {
+                Icon(Icons.Rounded.Refresh, "Actualizar estado")
             }
         }
-    }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
+            if (!state.gitInitialized) {
+                Text("Conectar un repositorio", fontWeight = FontWeight.SemiBold)
+                Text("Inicializa Git en el proyecto actual o clona un repositorio público mediante HTTPS.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = state.gitRemoteUrl,
+                    onValueChange = vm::setGitRemoteUrl,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    singleLine = true,
+                    label = { Text("URL HTTPS del repositorio") },
+                    placeholder = { Text("https://github.com/usuario/proyecto.git") }
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = vm::initializeGit, enabled = !state.gitBusy, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.FolderOpen, null); Text("Inicializar")
+                    }
+                    Button(onClick = vm::cloneGitRepository, enabled = !state.gitBusy && state.gitRemoteUrl.startsWith("https://"), modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.Download, null); Text("Clonar")
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AccountTree, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("  ${state.gitBranch}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("${state.gitChanges.size} cambios", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = vm::fetchGit, enabled = !state.gitBusy, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.CloudDownload, null); Text("Fetch")
+                    }
+                    Button(onClick = vm::stageAllGit, enabled = !state.gitBusy && state.gitChanges.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.PlaylistAddCheck, null); Text("Preparar todo")
+                    }
+                }
+                OutlinedTextField(
+                    value = state.gitRemoteUrl,
+                    onValueChange = vm::setGitRemoteUrl,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("URL remota (solo referencia visual por ahora)") },
+                    placeholder = { Text("origin · HTTPS") }
+                )
+                OutlinedTextField(
+                    value = state.gitCommitMessage,
+                    onValueChange = vm::setGitCommitMessage,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Mensaje del commit") },
+                    placeholder = { Text("Describe los cambios") },
+                    minLines = 1,
+                    maxLines = 3
+                )
+                Button(onClick = vm::commitGit, enabled = !state.gitBusy && state.gitCommitMessage.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Check, null); Text("Crear commit")
+                }
+            }
+            if (state.gitBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+        }
+        if (state.gitInitialized) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
+                item {
+                    Text("CAMBIOS", Modifier.padding(start = 18.dp, top = 10.dp, bottom = 5.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state.gitChanges.isEmpty()) {
+                    item { Text("El árbol de trabajo está limpio.", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else {
+                    items(state.gitChanges, key = { it.path + it.status }) { change ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.InsertDriveFile, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                Text(change.path, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Text(change.status, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = {
+                                if (change.status.contains("preparado", true)) vm.unstageGitFile(change.path)
+                                else vm.stageGitFile(change.path)
+                            }, enabled = !state.gitBusy) {
+                                Text(if (change.status.contains("preparado", true)) "Quitar" else "Preparar", fontSize = 10.sp)
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .14f))
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("RAMAS", Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.gitBranches.forEach { branch ->
+                            FilterChip(
+                                selected = branch == state.gitBranch,
+                                onClick = { if (branch != state.gitBranch) vm.checkoutGitBranch(branch) },
+                                label = { Text(branch, fontSize = 10.sp) },
+                                enabled = !state.gitBusy
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("HISTORIAL · ÚLTIMOS ${state.gitHistory.size}", Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { vm.showGitDiff(false) }) { Text("Diff", fontSize = 10.sp) }
+                        TextButton(onClick = { vm.showGitDiff(true) }) { Text("Staged", fontSize = 10.sp) }
+                    }
+                }
+                items(state.gitHistory, key = { it.id }) { commit ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(commit.id.take(7), fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                            Text("  ${commit.message}", Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Text(commit.author, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .14f))
+                }
+                if (state.gitDiff.isNotBlank()) {
+                    item {
+                        Text("DIFERENCIAS", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(state.gitDiff, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
     }
 }
 
