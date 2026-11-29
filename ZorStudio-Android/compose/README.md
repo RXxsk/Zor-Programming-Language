@@ -1,28 +1,44 @@
 # Zor Studio para Android
 
-La interfaz Android nueva utiliza **Jetpack Compose y Material 3**. El proyecto Gradle está en `compose/` y genera una aplicación Android estándar (no NativeActivity).
+La interfaz Android utiliza **Jetpack Compose y Material 3**. El proyecto Gradle está en \`compose/\` y genera una aplicación Android estándar.
 
 ## Funciones disponibles
 
 - Editor de texto Zor adaptable a pantallas pequeñas.
-- Crear documento, abrir, guardar, revisar indentación y ayuda.
-- Apertura y guardado mediante Storage Access Framework (selector del sistema).
-- Acceso limitado a los documentos que el usuario selecciona; no solicita permisos generales de almacenamiento.
-- Barra de estado con líneas, caracteres y estado de guardado.
+- Crear documentos, abrirlos y guardarlos mediante Storage Access Framework.
+- Análisis integrado del subconjunto documentado **Zor v0.1** desde el botón **Analizar**.
+- Diagnósticos léxicos, de indentación, sintácticos, semánticos y de propiedad con línea y columna.
+- Inferencia básica de tipos entero, decimal y texto.
+- Detección de nombres duplicados, identificadores no declarados y usos anteriores a la declaración.
+- Comprobación limitada de movimientos: enteros y decimales son Copy; el texto se mueve al inicializar otra variable desde un identificador.
+- Pruebas unitarias para el analizador Android.
 
-La revisión de indentación comprueba reglas básicas de cuatro espacios y no sustituye al compilador. La ejecución y compilación real de Zor todavía no están implementadas.
+## Alcance del analizador integrado
 
-## Compilación local
+El analizador acepta únicamente:
+
+- \`definir nombre = valor\`
+- \`mostrar valor\`
+- Literales enteros, decimales, cadenas de una línea e identificadores.
+- Una instrucción por línea y líneas vacías.
+
+No implementa todavía expresiones, bloques, condiciones, funciones, comentarios, préstamos explícitos, lifetimes, runtime ni generación de código nativo. La regla Copy/Move es limitada al subconjunto v0.1 y no representa una garantía de seguridad para el lenguaje completo.
+
+El botón **Ejecutar · Preview** continúa usando el simulador experimental existente; no invoca el compilador ni debe confundirse con ejecución nativa.
+
+## Compilación y pruebas
 
 Requisitos: JDK 17, Android SDK 35 y Gradle 8.9 o compatible con Android Gradle Plugin 8.7.3.
 
-```bash
+\`\`\`bash
 cd compose
+gradle :app:testDebugUnitTest
+gradle :app:lintDebug
 gradle :app:assembleDebug
-```
+\`\`\`
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+APK: \`app/build/outputs/apk/debug/app-debug.apk\`.
 
 ## Permisos y privacidad
 
-La aplicación usa `ACTION_OPEN_DOCUMENT` y `ACTION_CREATE_DOCUMENT` mediante los contratos de Android. El usuario elige cada archivo; la aplicación no pide `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` ni acceso amplio a todos los archivos.
+La aplicación usa Storage Access Framework. El usuario elige cada archivo; la aplicación no solicita permisos generales de almacenamiento ni acceso amplio a todos los archivos.
