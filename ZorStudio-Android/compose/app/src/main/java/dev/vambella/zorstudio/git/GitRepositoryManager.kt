@@ -163,9 +163,11 @@ class GitRepositoryManager(private val directory: File) {
                 status.missing.forEach { add(GitChangeInfo(it, "Eliminado localmente")) }
                 status.conflicting.forEach { add(GitChangeInfo(it, "Conflicto")) }
             }.distinctBy { it.path to it.status }
-            val commits = git.log().setMaxCount(50).call().map { commit ->
-                GitCommitInfo(commit.name, commit.shortMessage, commit.authorIdent?.name ?: "Desconocido", commit.commitTime.toLong() * 1000L)
-            }
+            val commits = runCatching {
+                git.log().setMaxCount(50).call().map { commit ->
+                    GitCommitInfo(commit.name, commit.shortMessage, commit.authorIdent?.name ?: "Desconocido", commit.commitTime.toLong() * 1000L)
+                }
+            }.getOrDefault(emptyList())
             val branches = git.branchList().call().map { it.name.removePrefix("refs/heads/") }.sorted()
             return GitSnapshot(true, git.repository.branch ?: "", changes, commits, branches)
         }
