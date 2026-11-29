@@ -30,6 +30,8 @@ mostrar referencia
 
 El compilador debe comprobar el alcance del préstamo. La sintaxis definitiva debe distinguir préstamos de lectura y mutables sin ambigüedad y conservar la regla de indentación de cuatro espacios.
 
+Para la siguiente etapa se mantiene una propuesta separada y no normativa: [Propuesta de préstamos y ámbitos v0.2](PROPUESTA_PRESTAMOS_V0_2.md). La sintaxis y sus reglas no se consideran aprobadas ni implementadas hasta completar su revisión y las pruebas de conformidad.
+
 ## 4. Mutabilidad
 
 - Los valores son inmutables por defecto.
