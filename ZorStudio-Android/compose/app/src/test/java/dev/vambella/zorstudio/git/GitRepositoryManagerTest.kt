@@ -79,6 +79,19 @@ class GitRepositoryManagerTest {
     }
 
     @Test
+    fun cloneRejectsEmbeddedCredentialsBeforeNetworkAccess() {
+        val project = temporaryFolder.newFolder("clone-credentials")
+        val manager = GitRepositoryManager(project)
+
+        val error = runCatching {
+            manager.cloneRepository("https://user:secret@example.com/repo.git")
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertFalse(project.resolve(".git").exists())
+    }
+
+    @Test
     fun cloneRejectsNonHttpsUrlsBeforeNetworkAccess() {
         val project = temporaryFolder.newFolder("clone")
         val manager = GitRepositoryManager(project)
