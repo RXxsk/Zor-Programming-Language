@@ -40,17 +40,17 @@ jobs:
         run: |
           rustc --edition=2021 --test src/validation.rs -o /tmp/zor-validation-tests
           /tmp/zor-validation-tests
-      - name: Build Android APK
+      - name: Build Android debug APK
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-        run: cargo apk build --release --target aarch64-linux-android
+        run: cargo apk build --target aarch64-linux-android
       - name: Stage APK
         working-directory: .
         run: |
           mkdir -p dist
-          APK="$(find ZorStudio-Android/target -type f -name '*.apk' -path '*release*' | head -n 1)"
-          test -n "$APK" || { echo "::error::cargo-apk did not produce an APK."; exit 1; }
+          APK="$(find ZorStudio-Android/target -type f -name '*.apk' -path '*debug*' -print -quit)"
+          test -n "$APK" || { echo "::error::cargo-apk did not produce a debug APK."; exit 1; }
           cp "$APK" dist/Zor-Studio-Android-arm64-debug.apk
       - uses: actions/upload-artifact@v4
         with:
