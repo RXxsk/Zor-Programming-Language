@@ -406,6 +406,9 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                     label = { Text("Remoto origin · HTTPS") },
                     placeholder = { Text("https://github.com/usuario/proyecto.git") }
                 )
+                OutlinedButton(onClick = vm::configureGitRemote, enabled = !state.gitBusy && state.gitRemoteUrl.startsWith("https://"), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Link, null); Text("Configurar remoto origin")
+                }
                 OutlinedTextField(
                     value = state.gitCommitMessage,
                     onValueChange = vm::setGitCommitMessage,
