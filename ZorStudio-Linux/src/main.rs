@@ -97,7 +97,7 @@ mod tests {
 impl eframe::App for ZorStudio {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Adaptar la distribución al ancho real disponible sin cambiar las funciones del editor.
-        let viewport_width = ctx.content_rect().width();
+        let viewport_width = ctx.screen_rect().width();
         let compact = viewport_width < 720.0;
 
         egui::TopBottomPanel::top("topbar").show(ctx, |ui| {
