@@ -215,4 +215,25 @@ mod tests {
         let errors = parse_source("mostrar\nmostrar 2\nxyz\n").unwrap_err();
         assert_eq!(errors.len(), 2);
     }
+
+    #[test]
+    fn parses_empty_program() {
+        let program = parse_source("").unwrap();
+        assert!(program.statements.is_empty());
+    }
+
+    #[test]
+    fn accepts_crlf_and_final_line_without_newline() {
+        let program = parse_source("mostrar 1\\r\\nmostrar 2").unwrap();
+        assert_eq!(program.statements.len(), 2);
+    }
+
+    #[test]
+    fn rejects_extra_tokens_after_an_instruction() {
+        let errors = parse_source("mostrar 1 2\\nmostrar 3").unwrap_err();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].kind, DiagnosticKind::Syntax);
+        assert_eq!(errors[0].span.start.line, 1);
+    }
+
 }
