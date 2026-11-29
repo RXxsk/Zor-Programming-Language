@@ -81,6 +81,35 @@ class GitRepositoryManagerTest {
 
 
     @Test
+    fun stageAllStagesTrackedFileDeletions() {
+        val project = temporaryFolder.newFolder("stage-deletions")
+        val manager = GitRepositoryManager(project)
+        manager.initialize()
+        val tracked = project.resolve("borrar.zor")
+        tracked.writeText("mostrar 1\n")
+        manager.stageAll()
+        manager.commit("archivo inicial")
+
+        assertTrue(tracked.delete())
+        assertTrue(manager.snapshot().changes.any { it.path == "borrar.zor" && it.status == "Eliminado localmente" })
+
+        val staged = manager.stageAll()
+
+        assertTrue(staged.changes.any { it.path == "borrar.zor" && it.status == "Eliminado · preparado" })
+    }
+
+    @Test
+    fun stageRejectsTraversalAndGitMetadataPaths() {
+        val project = temporaryFolder.newFolder("unsafe-paths")
+        val manager = GitRepositoryManager(project)
+        manager.initialize()
+
+        assertTrue(runCatching { manager.stage("../secret.txt") }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { manager.stage("..\\secret.txt") }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { manager.stage(".git/config") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun cloneReplacementKeepsPreviousProjectAsRecoverableBackup() {
         val parent = temporaryFolder.newFolder("clone-replacement")
         val project = parent.resolve("project").apply { mkdirs() }
