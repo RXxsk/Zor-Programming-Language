@@ -19,7 +19,10 @@ class SecureGitCredentials(context: Context) {
     fun save(credentials: GitCredentials) {
         require(credentials.username.isNotBlank()) { "El usuario Git no puede estar vacío." }
         require(credentials.token.isNotBlank()) { "El token Git no puede estar vacío." }
-        require(!credentials.username.contains('\n') && !credentials.token.contains('\n')) {
+        require(
+            !credentials.username.contains('\n') && !credentials.username.contains('\r') &&
+                !credentials.token.contains('\n') && !credentials.token.contains('\r')
+        ) {
             "Las credenciales contienen caracteres no válidos."
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -35,10 +38,11 @@ class SecureGitCredentials(context: Context) {
     fun load(): GitCredentials? {
         val ivText = preferences.getString("iv", null) ?: return null
         val valueText = preferences.getString("value", null) ?: return null
+        val key = getExistingKey()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.DECRYPT_MODE,
-            getOrCreateKey(),
+            key,
             GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP))
         )
         val plain = cipher.doFinal(Base64.decode(valueText, Base64.NO_WRAP)).toString(Charsets.UTF_8)
@@ -51,6 +55,12 @@ class SecureGitCredentials(context: Context) {
         preferences.edit().clear().apply()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+    }
+
+    private fun getExistingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return keyStore.getKey(alias, null) as? SecretKey
+            ?: throw IllegalStateException("La clave segura de Git ya no está disponible. Vuelve a guardar tus credenciales.")
     }
 
     private fun getOrCreateKey(): SecretKey {
