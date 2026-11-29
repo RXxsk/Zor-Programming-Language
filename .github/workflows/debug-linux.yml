@@ -1,9 +1,6 @@
 name: Zor Studio - Debug Linux
 
 on:
-  push:
-    branches: ["**"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
