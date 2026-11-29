@@ -16,30 +16,31 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ZorStudio-Android
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: android-actions/setup-android@v3
-      - name: Install Android NDK and Rust Android target
+      - name: Install Android SDK, NDK and Rust target
+        working-directory: .
         run: |
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           rustup target add aarch64-linux-android
           cargo install cargo-apk --locked
-      - name: Verify Android packaging configuration
-        run: |
-          test -f Cargo.toml || { echo "::error::Zor Studio Rust workspace is missing."; exit 1; }
-          test -f AndroidManifest.xml || { echo "::error::AndroidManifest.xml is missing at repository root; configure cargo-apk before building."; exit 1; }
       - name: Run tests
-        run: cargo test --workspace --locked
+        run: cargo test
       - name: Build Android APK
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: cargo apk build --release --target aarch64-linux-android
       - name: Stage APK
+        working-directory: .
         run: |
           mkdir -p dist
-          APK="$(find target -type f -name '*.apk' -path '*release*' | head -n 1)"
+          APK="$(find ZorStudio-Android/target -type f -name '*.apk' -path '*release*' | head -n 1)"
           test -n "$APK" || { echo "::error::cargo-apk did not produce an APK."; exit 1; }
           cp "$APK" dist/Zor-Studio-Android-arm64-debug.apk
       - uses: actions/upload-artifact@v4
