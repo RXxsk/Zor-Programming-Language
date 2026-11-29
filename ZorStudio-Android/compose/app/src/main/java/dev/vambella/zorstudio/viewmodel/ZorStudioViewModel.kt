@@ -132,7 +132,9 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         if (current.gitUsername.isNotBlank() && current.gitToken.isNotBlank()) {
             return GitCredentials(current.gitUsername.trim(), current.gitToken)
         }
-        return runCatching { gitCredentialStore.load() }.getOrNull()
+        if (!current.gitCredentialsSaved) return null
+        // Do not silently downgrade to anonymous Git when a saved credential cannot be decrypted.
+        return gitCredentialStore.load()
     }
 
     fun saveGitCredentials() {
