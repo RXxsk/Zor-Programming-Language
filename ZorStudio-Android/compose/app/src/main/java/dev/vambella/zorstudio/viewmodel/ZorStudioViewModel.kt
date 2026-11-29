@@ -75,7 +75,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             appendTerminal("Ya existe un archivo con esa ruta.", true)
             return
         }
-        _state.update { it.copy(files = it.files + ZorFileNode(path, ""), activePath = path, editorText = "", showNewFileDialog = false, newFileName = "") }
+        _state.update { it.copy(files = it.files + ZorFileNode(path, ""), activePath = path, editorText = "", diagnostics = emptyList(), showNewFileDialog = false, newFileName = "") }
         persist()
     }
 
