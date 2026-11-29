@@ -1,0 +1,97 @@
+name: Zor Studio - Upload Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión semántica sin prefijo v (ej. 0.1.0)"
+        required: true
+        type: string
+      windows_run_id:
+        description: "ID de la ejecución Debug de Windows aprobada"
+        required: true
+        type: string
+      android_run_id:
+        description: "ID de la ejecución Debug de Android aprobada"
+        required: true
+        type: string
+      linux_run_id:
+        description: "ID de la ejecución Debug de Linux aprobada"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-24.04
+    environment: zor-studio-release
+    steps:
+      - name: Validate version format
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "::error::Invalid semantic version."; exit 1; }
+      - name: Verify all three Debug runs passed on the same main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS_RUN: ${{ inputs.windows_run_id }}
+          ANDROID_RUN: ${{ inputs.android_run_id }}
+          LINUX_RUN: ${{ inputs.linux_run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          check_run() {
+            local id="$1" expected="$2"
+            local data
+            data="$(gh api "repos/$REPO/actions/runs/$id")"
+            [[ "$(jq -r .name <<< "$data")" == "$expected" ]] || { echo "::error::Run $id is not $expected."; exit 1; }
+            [[ "$(jq -r .status <<< "$data")" == "completed" && "$(jq -r .conclusion <<< "$data")" == "success" ]] || { echo "::error::Run $id did not pass."; exit 1; }
+            [[ "$(jq -r .head_branch <<< "$data")" == "main" ]] || { echo "::error::Run $id is not from main."; exit 1; }
+            printf '%s' "$(jq -r .head_sha <<< "$data")"
+          }
+          W_SHA="$(check_run "$WINDOWS_RUN" "Zor Studio - Debug Windows")"
+          A_SHA="$(check_run "$ANDROID_RUN" "Zor Studio - Debug Android")"
+          L_SHA="$(check_run "$LINUX_RUN" "Zor Studio - Debug Linux")"
+          [[ "$W_SHA" == "$A_SHA" && "$A_SHA" == "$L_SHA" ]] || { echo "::error::Debug artifacts are from different commits."; exit 1; }
+          echo "RELEASE_SHA=$W_SHA" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: zor-studio-windows
+          path: dist/windows
+          run-id: ${{ inputs.windows_run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: zor-studio-android
+          path: dist/android
+          run-id: ${{ inputs.android_run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: zor-studio-linux
+          path: dist/linux
+          run-id: ${{ inputs.linux_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify exactly the three platform deliverables exist
+        run: |
+          set -euo pipefail
+          test -s dist/windows/Zor-Studio-Windows-x64.exe
+          test -s dist/android/Zor-Studio-Android-arm64-debug.apk
+          test -s dist/linux/Zor-Studio-Linux-x86_64.tar.gz
+      - name: Publish one GitHub Release with all platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          gh release create "$TAG" \
+            dist/windows/Zor-Studio-Windows-x64.exe \
+            dist/android/Zor-Studio-Android-arm64-debug.apk \
+            dist/linux/Zor-Studio-Linux-x86_64.tar.gz \
+            --repo "${{ github.repository }}" \
+            --title "Zor Studio $TAG" \
+            --generate-notes
