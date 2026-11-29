@@ -92,7 +92,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             if (undo.size > 80) undo.removeFirst()
             redo.clear()
         }
-        _state.update { state -> state.copy(editorText = value, files = state.files.map { if (it.path == state.activePath) it.copy(content = value) else it }) }
+        _state.update { state -> state.copy(editorText = value, diagnostics = emptyList(), files = state.files.map { if (it.path == state.activePath) it.copy(content = value) else it }) }
         persist()
     }
 
