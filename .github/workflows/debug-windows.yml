@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: debug-windows-${{ github.ref }}
+  group: debug-windows-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
