@@ -152,6 +152,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun configureGitRemote() = runGitAction("Remoto origin configurado") { gitManager.configureRemote(_state.value.gitRemoteUrl) }
     fun fetchGit() = runGitAction("Fetch completado; se actualizaron las referencias remotas") { gitManager.fetch() }
     fun stageAllGit() = runGitAction("Cambios preparados") { gitManager.stageAll() }
     fun stageGitFile(path: String) = runGitAction("Archivo preparado: $path") { gitManager.stage(path) }
@@ -174,7 +175,26 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun checkoutGitBranch(branch: String) = runGitAction("Rama activa: $branch") { gitManager.checkout(branch) }
+    fun checkoutGitBranch(branch: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(gitBusy = true) }
+            runCatching { gitManager.checkout(branch) }
+                .onSuccess { snapshot ->
+                    val imported = readProjectFromDisk()
+                    val active = imported.firstOrNull { it.path == _state.value.activePath }
+                        ?: imported.firstOrNull { it.path.endsWith(".zor", true) }
+                        ?: imported.firstOrNull()
+                    _state.update { it.copy(files = imported, activePath = active?.path ?: "", editorText = active?.content.orEmpty(), diagnostics = emptyList()) }
+                    persist()
+                    applyGitSnapshot(snapshot)
+                    appendTerminal("Rama activa: " + branch)
+                }
+                .onFailure { error ->
+                    _state.update { state -> state.copy(gitBusy = false) }
+                    appendTerminal("No se pudo cambiar de rama: " + (error.message ?: "error Git"), true)
+                }
+        }
+    }
 
     fun showGitDiff(staged: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
