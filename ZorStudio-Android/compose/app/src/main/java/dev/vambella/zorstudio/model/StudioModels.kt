@@ -28,6 +28,6 @@ data class StudioUiState(
 )
 
 enum class StudioSection(val label: String) {
-    AI("IA"), EXPLORER("Explorador"), CODE("Código"),
+    EXPLORER("Explorador"), CODE("Código"),
     TERMINAL("Terminal"), GIT("Git"), MORE("Más")
 }
