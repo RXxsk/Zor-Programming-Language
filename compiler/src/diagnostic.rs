@@ -16,6 +16,7 @@ pub struct Span {
 pub enum DiagnosticKind {
     Lexical,
     Indentation,
+    Syntax,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
