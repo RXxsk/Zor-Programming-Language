@@ -1,5 +1,5 @@
 use std::{env, fs, process::ExitCode};
-use zor_compiler::{lex, parse, validate_indentation};
+use zor_compiler::{analyze, lex, parse, validate_indentation};
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);
@@ -41,17 +41,20 @@ fn main() -> ExitCode {
 
     let mut diagnostics = validate_indentation(&source);
     match lex(&source) {
-        Ok(tokens) => {
-            if let Err(mut syntax) = parse(&tokens) {
-                diagnostics.append(&mut syntax);
+        Ok(tokens) => match parse(&tokens) {
+            Ok(program) => {
+                if let Err(mut semantic) = analyze(&program) {
+                    diagnostics.append(&mut semantic);
+                }
             }
-        }
+            Err(mut syntax) => diagnostics.append(&mut syntax),
+        },
         Err(mut lexical) => diagnostics.append(&mut lexical),
     }
 
     if diagnostics.is_empty() {
         println!(
-            "Análisis léxico, sintáctico e indentación correctos para el subconjunto Zor v0.1.              No valida tipos, ámbitos, memoria, capacidades ni ejecución."
+            "Análisis léxico, sintáctico, semántico e indentación correctos para Zor v0.1.              No valida memoria, capacidades ni ejecución."
         );
         ExitCode::SUCCESS
     } else {
