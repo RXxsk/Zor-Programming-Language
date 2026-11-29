@@ -1,0 +1,43 @@
+name: Zor Studio - Debug Linux
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debug-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+      - name: Verify Zor Studio project exists
+        run: |
+          test -f Cargo.toml || { echo "::error::Zor Studio source is not present yet: Cargo.toml is missing."; exit 1; }
+      - name: Run tests
+        run: cargo test --workspace --locked
+      - name: Build Linux executable
+        run: cargo build --release --locked --bin zor-studio
+      - name: Stage executable
+        run: |
+          mkdir -p dist
+          install -m 0755 target/release/zor-studio dist/Zor-Studio-Linux-x86_64
+          tar -C dist -czf dist/Zor-Studio-Linux-x86_64.tar.gz Zor-Studio-Linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zor-studio-linux
+          path: dist/Zor-Studio-Linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
