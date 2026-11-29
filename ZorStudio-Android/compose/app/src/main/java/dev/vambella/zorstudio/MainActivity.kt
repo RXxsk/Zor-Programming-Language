@@ -447,7 +447,8 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 OutlinedButton(onClick = vm::configureGitRemote, enabled = !state.gitBusy && state.gitRemoteUrl.startsWith("https://"), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Link, null); Text("Configurar remoto origin")
                 }
-                Text("Autenticación opcional · token personal de GitHub", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Token personal de GitHub · Contents: Read and write", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("El token se cifra con Android Keystore y no se guarda en la URL ni en Git config.", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = state.gitUsername,
                     onValueChange = vm::setGitUsername,
@@ -489,6 +490,14 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
                 item {
                     Text("CAMBIOS", Modifier.padding(start = 18.dp, top = 10.dp, bottom = 5.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (state.gitChanges.any { it.status.contains("Conflicto", true) }) {
+                        Text(
+                            "Hay conflictos. Abre cada archivo, resuelve los marcadores de conflicto y pulsa Preparar para marcarlo como resuelto.",
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).glassSurface(state.darkTheme, 10).padding(10.dp),
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
                 if (state.gitChanges.isEmpty()) {
                     item { Text("El árbol de trabajo está limpio.", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
