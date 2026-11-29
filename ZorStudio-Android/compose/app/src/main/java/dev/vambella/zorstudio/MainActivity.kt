@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -384,6 +385,7 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 
 @Composable
 private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
+    var branchPendingDelete by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.activeSection) {
         if (state.activeSection == StudioSection.GIT) vm.refreshGit()
     }
@@ -423,9 +425,15 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                     OutlinedButton(onClick = vm::fetchGit, enabled = !state.gitBusy, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.CloudDownload, null); Text("Fetch")
                     }
-                    Button(onClick = vm::stageAllGit, enabled = !state.gitBusy && state.gitChanges.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.PlaylistAddCheck, null); Text("Preparar todo")
+                    OutlinedButton(onClick = vm::pullGitAndRefreshProject, enabled = !state.gitBusy, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.South, null); Text("Pull")
                     }
+                    Button(onClick = vm::pushGit, enabled = !state.gitBusy, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.CloudUpload, null); Text("Push")
+                    }
+                }
+                Button(onClick = vm::stageAllGit, enabled = !state.gitBusy && state.gitChanges.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.PlaylistAddCheck, null); Text("Preparar todos los cambios")
                 }
                 OutlinedTextField(
                     value = state.gitRemoteUrl,
@@ -437,6 +445,27 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 )
                 OutlinedButton(onClick = vm::configureGitRemote, enabled = !state.gitBusy && state.gitRemoteUrl.startsWith("https://"), modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Link, null); Text("Configurar remoto origin")
+                }
+                Text("Autenticación opcional · token personal de GitHub", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = state.gitUsername,
+                    onValueChange = vm::setGitUsername,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Usuario Git") }
+                )
+                OutlinedTextField(
+                    value = state.gitToken,
+                    onValueChange = vm::setGitToken,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text("Token personal (PAT)") }
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (state.gitCredentialsSaved) "Credenciales protegidas en el dispositivo" else "No guardadas", Modifier.weight(1f), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = vm::saveGitCredentials, enabled = !state.gitBusy && state.gitUsername.isNotBlank() && state.gitToken.isNotBlank()) { Text("Guardar seguro", fontSize = 10.sp) }
+                    TextButton(onClick = vm::clearGitCredentials) { Text("Borrar", fontSize = 10.sp) }
                 }
                 OutlinedTextField(
                     value = state.gitCommitMessage,
@@ -482,16 +511,45 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 }
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("RAMAS", Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("RAMAS LOCALES", Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                         state.gitBranches.forEach { branch ->
-                            FilterChip(
-                                selected = branch == state.gitBranch,
-                                onClick = { if (branch != state.gitBranch) vm.checkoutGitBranch(branch) },
-                                label = { Text(branch, fontSize = 10.sp) },
-                                enabled = !state.gitBusy
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(
+                                    selected = branch == state.gitBranch,
+                                    onClick = { if (branch != state.gitBranch) vm.checkoutGitBranch(branch) },
+                                    label = { Text(branch, fontSize = 10.sp) },
+                                    enabled = !state.gitBusy
+                                )
+                                if (branch != state.gitBranch) {
+                                    IconButton(onClick = { branchPendingDelete = branch }, enabled = !state.gitBusy) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Eliminar rama $branch", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = state.gitNewBranchName,
+                        onValueChange = vm::setGitNewBranchName,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        singleLine = true,
+                        label = { Text("Nueva rama") },
+                        placeholder = { Text("feature/nueva-funcion") }
+                    )
+                    OutlinedButton(onClick = vm::createGitBranch, enabled = !state.gitBusy && state.gitNewBranchName.isNotBlank(), modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                        Icon(Icons.Rounded.Add, null); Text("Crear y cambiar a rama")
+                    }
+                    if (state.gitRemoteBranches.isNotEmpty()) {
+                        Text("RAMAS REMOTAS · origin", Modifier.padding(start = 18.dp, top = 8.dp, bottom = 3.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        state.gitRemoteBranches.filter { it !in state.gitBranches }.forEach { remote ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("origin/$remote", Modifier.weight(1f), fontSize = 11.sp)
+                                TextButton(onClick = { vm.createGitTrackingBranch(remote) }, enabled = !state.gitBusy) {
+                                    Text("Vincular", fontSize = 10.sp)
+                                }
+                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -520,6 +578,19 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         } else {
             Spacer(Modifier.weight(1f))
         }
+    }
+    branchPendingDelete?.let { branchName ->
+        AlertDialog(
+            onDismissRequest = { branchPendingDelete = null },
+            title = { Text("Eliminar rama") },
+            text = { Text("¿Eliminar la rama local '$branchName'? Esta acción no elimina la rama remota.") },
+            confirmButton = {
+                TextButton(onClick = { vm.deleteGitBranch(branchName); branchPendingDelete = null }) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { branchPendingDelete = null }) { Text("Cancelar") } }
+        )
     }
 }
 
