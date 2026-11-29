@@ -65,7 +65,7 @@ fn analyze_command_accepts_a_valid_zor_program() {
         "zor-cli-valid-{}.zor",
         std::process::id()
     ));
-    std::fs::write(&path, "definir saludo = \"Hola\"\\nmostrar saludo")
+    std::fs::write(&path, "definir saludo = \"Hola\"\nmostrar saludo")
         .expect("debe poder escribirse el archivo temporal");
     let path_string = path.to_string_lossy().into_owned();
 
