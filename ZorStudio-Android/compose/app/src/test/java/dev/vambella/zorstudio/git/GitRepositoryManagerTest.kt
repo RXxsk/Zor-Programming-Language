@@ -44,6 +44,39 @@ class GitRepositoryManagerTest {
         assertTrue(result.changes.any { it.path == "nuevo.zor" && it.status == "Sin seguimiento" })
     }
 
+
+    @Test
+    fun createBranchSwitchesToNewBranchAndDeleteProtectsCurrentBranch() {
+        val project = temporaryFolder.newFolder("branches")
+        val manager = GitRepositoryManager(project)
+        manager.initialize()
+        project.resolve("principal.zor").writeText("mostrar 1\n")
+        manager.stageAll()
+        manager.commit("base")
+
+        val created = manager.createBranch("feature/prueba")
+        assertEquals("feature/prueba", created.branch)
+        assertTrue("feature/prueba" in created.branches)
+
+        val activeDelete = runCatching { manager.deleteBranch("feature/prueba") }.exceptionOrNull()
+        assertTrue(activeDelete is IllegalStateException)
+
+        manager.checkout("master")
+        val deleted = manager.deleteBranch("feature/prueba")
+        assertFalse("feature/prueba" in deleted.branches)
+    }
+
+    @Test
+    fun invalidBranchNamesAreRejected() {
+        val project = temporaryFolder.newFolder("invalid-branch")
+        val manager = GitRepositoryManager(project)
+        manager.initialize()
+
+        val error = runCatching { manager.createBranch("bad name") }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+    }
+
     @Test
     fun cloneRejectsNonHttpsUrlsBeforeNetworkAccess() {
         val project = temporaryFolder.newFolder("clone")
