@@ -81,13 +81,15 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importFile(fileName: String, content: String) {
         val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').trim()
-            .ifBlank { "importado.zor" }
-        val directory = "src"
+            .trim('.')
+            .ifBlank { "importado" }
         val dot = safeName.lastIndexOf('.')
         val base = if (dot > 0) safeName.substring(0, dot) else safeName
         val extension = if (dot > 0) safeName.substring(dot) else ".zor"
+        val normalizedName = if (dot > 0) safeName else "$safeName$extension"
+        val directory = "src"
         val existing = _state.value.files.map { it.path }.toSet()
-        var candidate = "$directory/$safeName"
+        var candidate = "$directory/$normalizedName"
         var suffix = 2
         while (candidate in existing) {
             candidate = "$directory/$base ($suffix)$extension"
