@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -78,7 +79,7 @@ private fun ZorStudioRoot() {
                         )
                     },
                     confirmButton = { TextButton(onClick = vm::createFile) { Text("Crear") } },
-                    dismissButton = { TextButton(onClick = { vm.showCreateDialog(false) }) { Text("Cancelar") },
+                    dismissButton = { TextButton(onClick = { vm.showCreateDialog(false) }) { Text("Cancelar") } },
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             }
