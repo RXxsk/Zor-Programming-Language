@@ -1,6 +1,6 @@
 # Modelo de memoria segura de Zor
 
-**Estado:** propuesta de semántica; pendiente de formalización e implementación.
+**Estado:** propuesta general pendiente de formalización e implementación completa. El frontend experimental v0.1 ya prueba una regla limitada de Copy/Move para enteros, decimales y texto; esto no equivale a implementar el modelo general descrito aquí.
 
 ## 1. Objetivo
 
