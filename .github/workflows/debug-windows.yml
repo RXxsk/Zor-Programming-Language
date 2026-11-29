@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RUSTFLAGS: -C target-feature=+crt-static
+
 concurrency:
   group: debug-windows-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
