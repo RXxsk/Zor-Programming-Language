@@ -58,3 +58,40 @@ fn analyze_command_reports_a_missing_file_without_panicking() {
     assert!(String::from_utf8_lossy(&output.stderr)
         .contains("No se pudo leer"));
 }
+
+#[test]
+fn analyze_command_accepts_a_valid_zor_program() {
+    let path = std::env::temp_dir().join(format!(
+        "zor-cli-valid-{}.zor",
+        std::process::id()
+    ));
+    std::fs::write(&path, "definir saludo = \"Hola\"\\nmostrar saludo")
+        .expect("debe poder escribirse el archivo temporal");
+    let path_string = path.to_string_lossy().into_owned();
+
+    let output = run_zorc(&["analizar", &path_string]);
+    let _ = std::fs::remove_file(&path);
+
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains("Análisis léxico, sintáctico, semántico"));
+}
+
+#[test]
+fn analyze_command_reports_semantic_errors_with_source_location() {
+    let path = std::env::temp_dir().join(format!(
+        "zor-cli-invalid-{}.zor",
+        std::process::id()
+    ));
+    std::fs::write(&path, "mostrar fantasma")
+        .expect("debe poder escribirse el archivo temporal");
+    let path_string = path.to_string_lossy().into_owned();
+
+    let output = run_zorc(&["analizar", &path_string]);
+    let _ = std::fs::remove_file(&path);
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("no está declarado"));
+    assert!(stderr.contains("línea 1, columna 9"));
+}
