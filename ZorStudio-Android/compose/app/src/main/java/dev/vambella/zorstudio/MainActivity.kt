@@ -94,17 +94,25 @@ private fun ZorStudioApp() {
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
+                val readFlag = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                val writeFlag = android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                val canPersistWrite = try {
+                    context.contentResolver.takePersistableUriPermission(uri, readFlag or writeFlag)
+                    true
+                } catch (_: SecurityException) {
+                    try {
+                        context.contentResolver.takePersistableUriPermission(uri, readFlag)
+                    } catch (_: SecurityException) {
+                        // El acceso temporal sigue siendo válido durante esta sesión.
+                    }
+                    false
+                }
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: throw IOException("No se pudo leer el documento")
                 source = text
-                currentUri = uri
+                currentUri = if (canPersistWrite) uri else null
                 fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "programa.zor" } ?: "programa.zor"
-                status = "Archivo abierto correctamente"
+                status = if (canPersistWrite) "Archivo abierto correctamente" else "Archivo abierto · usa Guardar como para conservar cambios"
             } catch (error: Exception) {
                 status = "No se pudo abrir: ${error.localizedMessage ?: "error de lectura"}"
             }
@@ -116,9 +124,19 @@ private fun ZorStudioApp() {
             try {
                 context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(source) }
                     ?: throw IOException("No se pudo escribir el documento")
-                currentUri = uri
+                val canPersistWrite = try {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                    true
+                } catch (_: SecurityException) {
+                    false
+                }
+                currentUri = if (canPersistWrite) uri else null
                 fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "programa.zor" } ?: "programa.zor"
-                status = "Archivo guardado correctamente"
+                status = if (canPersistWrite) "Archivo guardado correctamente" else "Archivo guardado · vuelve a elegirlo para editarlo después"
             } catch (error: Exception) {
                 status = "No se pudo guardar: ${error.localizedMessage ?: "error de escritura"}"
             }
