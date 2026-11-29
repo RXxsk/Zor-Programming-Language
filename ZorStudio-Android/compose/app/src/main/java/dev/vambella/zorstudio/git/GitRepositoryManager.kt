@@ -23,6 +23,23 @@ data class GitSnapshot(
 )
 
 class GitRepositoryManager(private val directory: File) {
+    private fun validateHttpsUrl(rawUrl: String): String {
+        val url = rawUrl.trim()
+        require(url.length <= 2048 && !url.contains('\n') && !url.contains('\r')) { "URL no válida." }
+        val uri = runCatching { java.net.URI(url) }
+            .getOrElse { throw IllegalArgumentException("URL no válida.", it) }
+        require(
+            uri.scheme.equals("https", ignoreCase = true) &&
+                !uri.host.isNullOrBlank() &&
+                uri.rawUserInfo == null &&
+                uri.rawQuery == null &&
+                uri.rawFragment == null
+        ) {
+            "Usa una URL HTTPS sin credenciales ni parámetros. Introduce las credenciales en los campos seguros."
+        }
+        return url
+    }
+
     private fun open(): Git {
         val repository = FileRepositoryBuilder()
             .setGitDir(File(directory, ".git"))
@@ -40,11 +57,7 @@ class GitRepositoryManager(private val directory: File) {
     }
 
     fun cloneRepository(rawUrl: String, credentials: GitCredentials? = null): GitSnapshot {
-        val url = rawUrl.trim()
-        require(url.startsWith("https://", ignoreCase = true)) {
-            "Por ahora solo se admiten URLs HTTPS. No se guardan credenciales en texto plano."
-        }
-        require(url.length <= 2048 && !url.contains('\n') && !url.contains('\r')) { "URL no válida." }
+        val url = validateHttpsUrl(rawUrl)
         val parent = directory.parentFile ?: error("No se pudo resolver el directorio del proyecto.")
         parent.mkdirs()
         val staging = File(parent, directory.name + "-clone-staging")
@@ -75,9 +88,7 @@ class GitRepositoryManager(private val directory: File) {
     }
 
     fun configureRemote(rawUrl: String): GitSnapshot {
-        val url = rawUrl.trim()
-        require(url.startsWith("https://", ignoreCase = true)) { "El remoto debe usar HTTPS." }
-        require(url.length <= 2048 && !url.contains('\n') && !url.contains('\r')) { "URL no válida." }
+        val url = validateHttpsUrl(rawUrl)
         open().use { git ->
             val config = git.repository.config
             config.setString("remote", "origin", "url", url)
