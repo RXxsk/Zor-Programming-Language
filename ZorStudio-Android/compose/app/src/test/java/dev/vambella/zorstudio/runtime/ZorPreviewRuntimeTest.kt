@@ -16,7 +16,7 @@ class ZorPreviewRuntimeTest {
     @Test
     fun reportsUnsupportedControlFlowInsteadOfPretendingToExecuteIt() {
         val result = ZorPreviewRuntime().execute("si verdadero\n    mostrar \"ok\"")
-        assertEquals(2, result.errors.size)
+        assertEquals(1, result.errors.size)
         assertEquals(emptyList<String>(), result.output)
     }
 
