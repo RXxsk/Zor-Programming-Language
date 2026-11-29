@@ -226,7 +226,7 @@ private fun AiScreen(dark: Boolean, onInsert: (String) -> Unit) {
         "Plantilla concurrente" to "en paralelo\n    hilo primero\n        mostrar \"Hilo 1\""
     )
     snippets.forEach { (title, code) ->
-        GlassCard {
+        GlassCard(dark) {
             Text(title, fontWeight = FontWeight.Medium)
             Text(code, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { onInsert(code) }) { Text("Insertar en el editor") }
@@ -259,7 +259,7 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     Column(Modifier.fillMaxSize()) {
     ScreenTitle("Control de versiones", "Estado de integración")
-    GlassCard {
+    GlassCard(state.darkTheme) {
         Text("Git no está conectado", fontWeight = FontWeight.SemiBold)
         Text("Los archivos viven en el almacenamiento privado de la aplicación. Esta pantalla no crea commits ni modifica repositorios.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -279,7 +279,7 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 private fun MoreScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     ScreenTitle("Más", "Preferencias y guía de Zor")
-    GlassCard {
+    GlassCard(state.darkTheme) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Modo oscuro AMOLED", fontWeight = FontWeight.Medium)
@@ -288,13 +288,13 @@ private fun MoreScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             Switch(state.darkTheme, { vm.toggleTheme() })
         }
     }
-    GlassCard {
+    GlassCard(state.darkTheme) {
         Text("Tamaño de fuente", fontWeight = FontWeight.Medium)
         Text("${state.fontSize} sp", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Slider(state.fontSize.toFloat(), { vm.setFontSize(it.toInt()) }, valueRange = 11f..24f, steps = 12)
         Text("Indentación: 4 espacios", fontSize = 12.sp)
     }
-    GlassCard {
+    GlassCard(state.darkTheme) {
         Text("Guía rápida Zor", fontWeight = FontWeight.SemiBold)
         Text("definir nombre = \"Zor\"\nmostrar nombre\n\ntarea saludar\n    mostrar \"Hola\"\n\nsi condicion\n    mostrar \"Correcto\"\n\nen paralelo\n    hilo uno\n        mostrar \"Trabajo concurrente\"", fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 18.sp)
     }
