@@ -1,0 +1,18 @@
+[package]
+name = "zor-compiler"
+version = "0.1.0"
+edition = "2021"
+description = "Frontend inicial del compilador del lenguaje Zor"
+license = "MIT"
+
+[lib]
+name = "zor_compiler"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zorc"
+path = "src/main.rs"
+
+[dependencies]
+
+[dev-dependencies]
