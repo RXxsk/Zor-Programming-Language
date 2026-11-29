@@ -79,6 +79,66 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
+    fun importFile(fileName: String, content: String) {
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').trim()
+            .ifBlank { "importado.zor" }
+        val directory = "src"
+        val dot = safeName.lastIndexOf('.')
+        val base = if (dot > 0) safeName.substring(0, dot) else safeName
+        val extension = if (dot > 0) safeName.substring(dot) else ".zor"
+        val existing = _state.value.files.map { it.path }.toSet()
+        var candidate = "$directory/$safeName"
+        var suffix = 2
+        while (candidate in existing) {
+            candidate = "$directory/$base ($suffix)$extension"
+            suffix++
+        }
+        _state.update {
+            it.copy(
+                files = it.files + ZorFileNode(candidate, content),
+                activePath = candidate,
+                editorText = content,
+                diagnostics = emptyList()
+            )
+        }
+        undo.clear()
+        redo.clear()
+        persist()
+        appendTerminal("Archivo importado: $candidate")
+    }
+
+    fun deleteFile(path: String) {
+        val current = _state.value
+        val target = current.files.firstOrNull { it.path == path && !it.isDirectory } ?: return
+        if (current.files.count { !it.isDirectory } <= 1) {
+            appendTerminal("No se puede eliminar el último archivo del proyecto.", true)
+            return
+        }
+        val remaining = current.files.filterNot { it.path == target.path }
+        val nextActive = if (current.activePath == target.path) {
+            remaining.firstOrNull { !it.isDirectory }?.path.orEmpty()
+        } else current.activePath
+        val nextContent = remaining.firstOrNull { it.path == nextActive }?.content.orEmpty()
+        _state.update {
+            it.copy(
+                files = remaining,
+                activePath = nextActive,
+                editorText = if (current.activePath == target.path) nextContent else it.editorText,
+                diagnostics = if (current.activePath == target.path) emptyList() else it.diagnostics
+            )
+        }
+        if (current.activePath == target.path) {
+            undo.clear()
+            redo.clear()
+        }
+        persist()
+        appendTerminal("Archivo eliminado: $path")
+    }
+
+    fun reportExplorerError(message: String) {
+        appendTerminal(message, true)
+    }
+
     fun selectFile(path: String) {
         val file = _state.value.files.firstOrNull { it.path == path && !it.isDirectory } ?: return
         _state.update { it.copy(activePath = path, editorText = file.content, diagnostics = emptyList()) }
