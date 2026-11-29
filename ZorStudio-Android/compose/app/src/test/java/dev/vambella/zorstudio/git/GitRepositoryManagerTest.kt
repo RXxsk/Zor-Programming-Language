@@ -90,7 +90,7 @@ class GitRepositoryManagerTest {
         project.resolve("local-only.txt").writeText("datos anteriores")
         staging.resolve("README.md").writeText("repositorio remoto")
 
-        GitRepositoryManager(project).activateCloneForTest(staging, backup)
+        GitRepositoryManager(project).activateClone(staging, backup)
 
         assertEquals("repositorio remoto", project.resolve("README.md").readText())
         assertTrue(backup.resolve("local-only.txt").exists())
@@ -98,7 +98,7 @@ class GitRepositoryManagerTest {
     }
 
     @Test
-    fun cloneReplacementRestoresPreviousProjectWhenStagingCannotBeActivated() {
+    fun cloneReplacementLeavesPreviousProjectUntouchedWhenStagingIsMissing() {
         val parent = temporaryFolder.newFolder("clone-rollback")
         val project = parent.resolve("project").apply { mkdirs() }
         val staging = parent.resolve("missing-staging")
@@ -106,7 +106,7 @@ class GitRepositoryManagerTest {
         project.resolve("local-only.txt").writeText("datos anteriores")
 
         val error = runCatching {
-            GitRepositoryManager(project).activateCloneForTest(staging, backup)
+            GitRepositoryManager(project).activateClone(staging, backup)
         }.exceptionOrNull()
 
         assertTrue(error is IllegalStateException)
