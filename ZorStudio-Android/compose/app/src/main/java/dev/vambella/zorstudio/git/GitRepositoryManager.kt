@@ -49,11 +49,18 @@ class GitRepositoryManager(private val directory: File) {
         parent.mkdirs()
         val staging = File(parent, directory.name + "-clone-staging")
         val backup = File(parent, directory.name + "-previous")
+        check(!backup.exists()) {
+            "Existe una copia de seguridad anterior en \${backup.name}. Revísala antes de volver a clonar."
+        }
         staging.deleteRecursively()
-        backup.deleteRecursively()
         val clone = Git.cloneRepository().setURI(url).setDirectory(staging)
         credentials?.let { clone.setCredentialsProvider(credentialsProvider(it)) }
-        clone.call().use { }
+        try {
+            clone.call().use { }
+        } catch (error: Exception) {
+            staging.deleteRecursively()
+            throw error
+        }
         if (directory.exists() && !directory.renameTo(backup)) {
             staging.deleteRecursively()
             error("No se pudo respaldar el proyecto actual; no se reemplazó.")
