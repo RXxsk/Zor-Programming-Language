@@ -3,6 +3,10 @@ package dev.vambella.zorstudio.git
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.diff.DiffFormatter
 import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.lib.RefSpec
+import org.eclipse.jgit.transport.CredentialsProvider
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
+import org.eclipse.jgit.api.MergeCommand
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -14,7 +18,8 @@ data class GitSnapshot(
     val branch: String,
     val changes: List<GitChangeInfo>,
     val commits: List<GitCommitInfo>,
-    val branches: List<String>
+    val branches: List<String>,
+    val remoteBranches: List<String> = emptyList()
 )
 
 class GitRepositoryManager(private val directory: File) {
@@ -34,7 +39,7 @@ class GitRepositoryManager(private val directory: File) {
         return snapshot()
     }
 
-    fun cloneRepository(rawUrl: String): GitSnapshot {
+    fun cloneRepository(rawUrl: String, credentials: GitCredentials? = null): GitSnapshot {
         val url = rawUrl.trim()
         require(url.startsWith("https://", ignoreCase = true)) {
             "Por ahora solo se admiten URLs HTTPS. No se guardan credenciales en texto plano."
@@ -46,7 +51,9 @@ class GitRepositoryManager(private val directory: File) {
         val backup = File(parent, directory.name + "-previous")
         staging.deleteRecursively()
         backup.deleteRecursively()
-        Git.cloneRepository().setURI(url).setDirectory(staging).call().use { }
+        val clone = Git.cloneRepository().setURI(url).setDirectory(staging)
+        credentials?.let { clone.setCredentialsProvider(credentialsProvider(it)) }
+        clone.call().use { }
         if (directory.exists() && !directory.renameTo(backup)) {
             staging.deleteRecursively()
             error("No se pudo respaldar el proyecto actual; no se reemplazó.")
@@ -73,14 +80,114 @@ class GitRepositoryManager(private val directory: File) {
         return snapshot()
     }
 
-    fun fetch(): GitSnapshot {
+    fun fetch(credentials: GitCredentials? = null): GitSnapshot {
         open().use { git ->
             check(git.repository.config.getString("remote", "origin", "url") != null) {
                 "No hay un remoto origin configurado."
             }
-            git.fetch().setRemote("origin").call()
+            val fetch = git.fetch().setRemote("origin")
+            credentials?.let { fetch.setCredentialsProvider(credentialsProvider(it)) }
+            fetch.call()
         }
         return snapshot()
+    }
+
+    fun pull(credentials: GitCredentials? = null): GitSnapshot {
+        open().use { git ->
+            val branch = git.repository.branch ?: error("No hay una rama local activa.")
+            check(git.status().call().isClean) {
+                "No se puede hacer Pull con cambios locales. Prepara y confirma o guarda tus cambios."
+            }
+            check(git.repository.config.getString("remote", "origin", "url") != null) {
+                "No hay un remoto origin configurado."
+            }
+            check(git.repository.findRef("refs/remotes/origin/$branch") != null) {
+                "No existe origin/$branch. Ejecuta Fetch y revisa las ramas remotas."
+            }
+            val pull = git.pull()
+                .setRemote("origin")
+                .setRemoteBranchName(branch)
+                .setFastForward(MergeCommand.FastForwardMode.FF_ONLY)
+            credentials?.let { pull.setCredentialsProvider(credentialsProvider(it)) }
+            val result = pull.call()
+            check(result.isSuccessful) {
+                "Pull no aplicado: la rama divergió o requiere integración manual. Tus cambios locales se conservaron."
+            }
+        }
+        return snapshot()
+    }
+
+    fun push(credentials: GitCredentials? = null): GitSnapshot {
+        open().use { git ->
+            val branch = git.repository.branch ?: error("No hay una rama local activa.")
+            check(git.status().call().isClean) {
+                "Hay cambios sin confirmar. Crea un commit antes de Push."
+            }
+            check(git.repository.config.getString("remote", "origin", "url") != null) {
+                "No hay un remoto origin configurado."
+            }
+            val push = git.push()
+                .setRemote("origin")
+                .setRefSpecs(RefSpec("refs/heads/$branch:refs/heads/$branch"))
+            credentials?.let { push.setCredentialsProvider(credentialsProvider(it)) }
+            val results = push.call().toList()
+            val rejected = results.flatMap { it.remoteUpdates }.filter { update ->
+                update.status != org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK &&
+                    update.status != org.eclipse.jgit.transport.RemoteRefUpdate.Status.UP_TO_DATE
+            }
+            check(rejected.isEmpty()) {
+                "Push rechazado por el remoto. Puede haber commits nuevos; ejecuta Fetch/Pull y revisa el historial."
+            }
+        }
+        return snapshot()
+    }
+
+    fun createBranch(name: String): GitSnapshot {
+        requireValidBranchName(name)
+        open().use { git ->
+            check(git.status().call().isClean) { "Confirma o guarda tus cambios antes de crear una rama." }
+            check(git.repository.findRef("refs/heads/$name") == null) { "La rama ya existe." }
+            git.branchCreate().setName(name).call()
+            git.checkout().setName(name).call()
+        }
+        return snapshot()
+    }
+
+    fun createTrackingBranch(remoteBranch: String): GitSnapshot {
+        val name = remoteBranch.removePrefix("origin/")
+        requireValidBranchName(name)
+        open().use { git ->
+            check(git.status().call().isClean) { "Confirma o guarda tus cambios antes de cambiar de rama." }
+            check(git.repository.findRef("refs/remotes/origin/$name") != null) { "La rama remota no existe. Ejecuta Fetch." }
+            check(git.repository.findRef("refs/heads/$name") == null) { "Ya existe una rama local con ese nombre." }
+            git.branchCreate()
+                .setName(name)
+                .setStartPoint("origin/$name")
+                .setUpstreamMode(org.eclipse.jgit.api.CreateBranchCommand.SetupUpstreamMode.SET_UPSTREAM)
+                .call()
+            git.checkout().setName(name).call()
+        }
+        return snapshot()
+    }
+
+    fun deleteBranch(name: String): GitSnapshot {
+        requireValidBranchName(name)
+        open().use { git ->
+            check(name != git.repository.branch) { "No puedes eliminar la rama que está activa." }
+            git.branchDelete().setBranchNames(name).setForce(false).call()
+        }
+        return snapshot()
+    }
+
+    private fun requireValidBranchName(name: String) {
+        require(name.isNotBlank() && name.length <= 200 &&
+            org.eclipse.jgit.lib.Repository.isValidRefName("refs/heads/$name")) {
+            "Nombre de rama no válido."
+        }
+    }
+
+    private fun credentialsProvider(credentials: GitCredentials): CredentialsProvider {
+        return UsernamePasswordCredentialsProvider(credentials.username, credentials.token)
     }
 
     fun stageAll(): GitSnapshot {
@@ -169,7 +276,11 @@ class GitRepositoryManager(private val directory: File) {
                 }
             }.getOrDefault(emptyList())
             val branches = git.branchList().call().map { it.name.removePrefix("refs/heads/") }.sorted()
-            return GitSnapshot(true, git.repository.branch ?: "", changes, commits, branches)
+            val remoteBranches = git.branchList()
+                .setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE)
+                .call().map { it.name.removePrefix("refs/remotes/origin/") }
+                .filterNot { it == "HEAD" }.distinct().sorted()
+            return GitSnapshot(true, git.repository.branch ?: "", changes, commits, branches, remoteBranches)
         }
     }
 
