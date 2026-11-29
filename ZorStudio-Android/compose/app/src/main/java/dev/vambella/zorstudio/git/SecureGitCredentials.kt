@@ -36,8 +36,12 @@ class SecureGitCredentials(context: Context) {
     }
 
     fun load(): GitCredentials? {
-        val ivText = preferences.getString("iv", null) ?: return null
-        val valueText = preferences.getString("value", null) ?: return null
+        val ivText = preferences.getString("iv", null)
+        val valueText = preferences.getString("value", null)
+        if (ivText == null && valueText == null) return null
+        check(ivText != null && valueText != null) {
+            "El almacenamiento de credenciales Git está incompleto. Vuelve a guardar tus credenciales."
+        }
         val key = getExistingKey()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
