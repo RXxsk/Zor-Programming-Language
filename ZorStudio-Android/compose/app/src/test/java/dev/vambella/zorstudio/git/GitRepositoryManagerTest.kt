@@ -96,6 +96,27 @@ class GitRepositoryManagerTest {
         val staged = manager.stageAll()
 
         assertTrue(staged.changes.any { it.path == "borrar.zor" && it.status == "Eliminado · preparado" })
+        // Staging the same deletion again must be safe and idempotent.
+        val stagedAgain = manager.stageAll()
+        assertTrue(stagedAgain.changes.any { it.path == "borrar.zor" && it.status == "Eliminado · preparado" })
+    }
+
+    @Test
+    fun stageAlreadyPreparedDeletionDoesNotRunGitRmAgain() {
+        val project = temporaryFolder.newFolder("stage-prepared-deletion")
+        val manager = GitRepositoryManager(project)
+        manager.initialize()
+        val tracked = project.resolve("borrar.zor")
+        tracked.writeText("contenido\n")
+        manager.stageAll()
+        manager.commit("base")
+        assertTrue(tracked.delete())
+
+        val firstStage = manager.stageAll()
+        assertTrue(firstStage.changes.any { it.path == "borrar.zor" && it.status == "Eliminado · preparado" })
+
+        val secondStage = manager.stage("borrar.zor")
+        assertTrue(secondStage.changes.any { it.path == "borrar.zor" && it.status == "Eliminado · preparado" })
     }
 
     @Test
