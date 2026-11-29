@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -335,21 +336,49 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 
 @Composable
 private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
-    Column(Modifier.fillMaxSize()) {
-    ScreenTitle("Terminal", "Consola local · zorc aún no está integrado")
-    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
-        LazyColumn(Modifier.weight(1f), reverseLayout = false) {
-            items(state.terminal) { line ->
-                Text(line.text, color = if (line.error) Color(0xFFE28C8C) else MaterialTheme.colorScheme.onBackground, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
-            }
-            if (state.terminal.isEmpty()) item { Text("Escribe ayuda para ver los comandos disponibles.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
-        }
-        var command by remember { mutableStateOf("") }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(command, { command = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Comando…") })
-            IconButton(onClick = { vm.runCommand(command); command = "" }) { Icon(Icons.Rounded.Send, "Enviar comando") }
-        }
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.terminal.size) {
+        if (state.terminal.isNotEmpty()) listState.animateScrollToItem(state.terminal.lastIndex)
     }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Terminal", "Consola de proyecto · comandos Zor y Git")
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
+            LazyColumn(Modifier.weight(1f), state = listState) {
+                items(state.terminal) { line ->
+                    Text(
+                        line.text,
+                        color = if (line.error) Color(0xFFE28C8C) else MaterialTheme.colorScheme.onBackground,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(vertical = 3.dp)
+                    )
+                }
+                if (state.terminal.isEmpty()) item {
+                    Text("Escribe ayuda para ver los comandos disponibles.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
+            var command by remember { mutableStateOf("") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    command,
+                    { command = it },
+                    Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("Comando…") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii)
+                )
+                IconButton(onClick = { vm.runCommand(command); command = "" }, enabled = command.isNotBlank()) {
+                    Icon(Icons.Rounded.Send, "Enviar comando")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { vm.runCommand("ayuda") }) { Text("Ayuda", fontSize = 10.sp) }
+                TextButton(onClick = { vm.runCommand("zorc analizar") }) { Text("Analizar", fontSize = 10.sp) }
+                TextButton(onClick = { vm.runCommand("git status") }) { Text("Git status", fontSize = 10.sp) }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { vm.runCommand("clear") }) { Text("Limpiar", fontSize = 10.sp) }
+            }
+        }
     }
 }
 
