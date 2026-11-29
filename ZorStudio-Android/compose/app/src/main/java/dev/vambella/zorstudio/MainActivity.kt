@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -267,21 +266,21 @@ private fun ZorStudioApp() {
                 ) {
                     FilledTonalButton(
                         onClick = { requestAction("new") },
-                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                         Text("Nuevo", fontSize = 12.sp)
                     }
                     OutlinedButton(
                         onClick = { requestAction("open") },
-                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
                         Text("Abrir", fontSize = 12.sp)
                     }
                     Button(
                         onClick = { saveDocument() },
-                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(17.dp))
                         Text("Guardar", fontSize = 12.sp)
@@ -294,14 +293,14 @@ private fun ZorStudioApp() {
                             status = if (diagnostics.isEmpty()) "Análisis básico completado · sin problemas de indentación"
                                 else "${diagnostics.size} problema(s) de indentación"
                         },
-                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(17.dp))
                         Text("Analizar", fontSize = 12.sp)
                     }
                     OutlinedButton(
                         onClick = { showFind = true },
-                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(17.dp))
                         Text("Buscar", fontSize = 12.sp)
