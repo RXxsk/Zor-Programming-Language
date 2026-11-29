@@ -222,9 +222,11 @@ class GitRepositoryManager(private val directory: File) {
     fun stageAll(): GitSnapshot {
         open().use { git ->
             git.add().addFilepattern(".").call()
+            // AddCommand may already stage deletions. Only remove paths still missing
+            // from the index; re-running git rm for an already-staged deletion can fail.
             val status = git.status().call()
-            (status.removed + status.missing).forEach { path ->
-                git.rm().addFilepattern(path).call()
+            status.missing.forEach { missingPath ->
+                git.rm().addFilepattern(missingPath).call()
             }
         }
         return snapshot()
@@ -234,10 +236,10 @@ class GitRepositoryManager(private val directory: File) {
         requireSafePath(path)
         open().use { git ->
             val status = git.status().call()
-            if (path in status.removed || path in status.missing) {
-                git.rm().addFilepattern(path).call()
-            } else {
-                git.add().addFilepattern(path).call()
+            when {
+                path in status.removed -> Unit // Already staged as deleted.
+                path in status.missing -> git.rm().addFilepattern(path).call()
+                else -> git.add().addFilepattern(path).call()
             }
         }
         return snapshot()
