@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.vambella.zorstudio.model.*
 import dev.vambella.zorstudio.runtime.ZorPreviewRuntime
+import dev.vambella.zorstudio.git.GitRepositoryManager
+import dev.vambella.zorstudio.git.GitSnapshot
+import java.io.File
 import dev.vambella.zorstudio.ZorSourceAnalyzer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +19,7 @@ import org.json.JSONObject
 
 class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("zor_studio_project_v3", 0)
+    private val gitManager = GitRepositoryManager(File(app.filesDir, "zor-project"))
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<StudioUiState> = _state.asStateFlow()
     private val undo = ArrayDeque<String>()
@@ -24,6 +28,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     init {
         if (_state.value.files.isEmpty()) seedProject()
         selectFile(_state.value.activePath)
+        refreshGit()
     }
 
     private fun loadState(): StudioUiState {
@@ -41,6 +46,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun persist() {
+        syncProjectToDisk()
         val obj = JSONObject()
         _state.value.files.forEach { obj.put(it.path, it.content) }
         prefs.edit().putString("files", obj.toString())
@@ -58,6 +64,139 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         )
         _state.update { it.copy(files = files) }
         persist()
+    }
+
+    private fun projectFile(path: String): File {
+        val root = File(getApplication<Application>().filesDir, "zor-project").canonicalFile
+        val target = File(root, path).canonicalFile
+        require(target.toPath().startsWith(root.toPath())) { "Ruta fuera del proyecto." }
+        return target
+    }
+
+    private fun syncProjectToDisk() {
+        runCatching {
+            val root = File(getApplication<Application>().filesDir, "zor-project")
+            root.mkdirs()
+            val expected = _state.value.files.filterNot { it.isDirectory }.map { it.path }.toSet()
+            root.walkTopDown().filter { it.isFile && !it.toRelativeString(root).startsWith(".git/") && it.name != ".git" }
+                .forEach { file ->
+                    val relative = file.toRelativeString(root).replace(File.separatorChar, '/')
+                    if (relative !in expected) file.delete()
+                }
+            _state.value.files.filterNot { it.isDirectory }.forEach { node ->
+                val target = projectFile(node.path)
+                target.parentFile?.mkdirs()
+                target.writeText(node.content, Charsets.UTF_8)
+            }
+        }.onFailure { appendTerminal("No se pudo sincronizar el proyecto local: ${it.message}", true) }
+    }
+
+    private fun readProjectFromDisk(): List<ZorFileNode> {
+        val root = File(getApplication<Application>().filesDir, "zor-project")
+        if (!root.exists()) return emptyList()
+        return root.walkTopDown().filter { file ->
+            file.isFile && !file.toRelativeString(root).split(File.separatorChar).contains(".git") &&
+                file.length() <= 2L * 1024L * 1024L
+        }.mapNotNull { file ->
+            runCatching {
+                val bytes = file.readBytes()
+                if (bytes.any { it == 0.toByte() }) return@runCatching null
+                ZorFileNode(file.toRelativeString(root).replace(File.separatorChar, '/'), bytes.toString(Charsets.UTF_8))
+            }.getOrNull()
+        }.toList().sortedBy { it.path }
+    }
+
+    private fun applyGitSnapshot(snapshot: GitSnapshot) {
+        _state.update { current ->
+            current.copy(
+                gitInitialized = snapshot.initialized,
+                gitBranch = snapshot.branch,
+                gitChanges = snapshot.changes.map { GitChange(it.path, it.status) },
+                gitHistory = snapshot.commits.map { GitCommit(it.id, it.shortMessage, it.author, it.timestamp) },
+                gitBranches = snapshot.branches,
+                gitBusy = false
+            )
+        }
+    }
+
+    fun setGitRemoteUrl(value: String) = _state.update { it.copy(gitRemoteUrl = value) }
+    fun setGitCommitMessage(value: String) = _state.update { it.copy(gitCommitMessage = value) }
+
+    fun refreshGit() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { gitManager.snapshot() }
+                .onSuccess { applyGitSnapshot(it) }
+                .onFailure { appendTerminal("Git: ${it.message ?: "no se pudo consultar el repositorio"}", true) }
+        }
+    }
+
+    fun initializeGit() = runGitAction("Repositorio inicializado") { gitManager.initialize() }
+
+    fun cloneGitRepository() {
+        val url = _state.value.gitRemoteUrl
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(gitBusy = true) }
+            runCatching { gitManager.cloneRepository(url) }
+                .onSuccess { snapshot ->
+                    val imported = readProjectFromDisk()
+                    val active = imported.firstOrNull { it.path.endsWith(".zor", true) } ?: imported.firstOrNull()
+                    _state.update { it.copy(files = imported, activePath = active?.path ?: "", editorText = active?.content.orEmpty(), diagnostics = emptyList()) }
+                    persist()
+                    applyGitSnapshot(snapshot)
+                    appendTerminal("Repositorio clonado correctamente desde HTTPS.")
+                }
+                .onFailure {
+                    _state.update { state -> state.copy(gitBusy = false) }
+                    appendTerminal("No se pudo clonar: ${it.message ?: "error Git"}", true)
+                }
+        }
+    }
+
+    fun fetchGit() = runGitAction("Fetch completado; se actualizaron las referencias remotas") { gitManager.fetch() }
+    fun stageAllGit() = runGitAction("Cambios preparados") { gitManager.stageAll() }
+    fun stageGitFile(path: String) = runGitAction("Archivo preparado: $path") { gitManager.stage(path) }
+    fun unstageGitFile(path: String) = runGitAction("Archivo retirado del staging: $path") { gitManager.unstage(path) }
+
+    fun commitGit() {
+        val message = _state.value.gitCommitMessage
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(gitBusy = true) }
+            runCatching { gitManager.commit(message) }
+                .onSuccess {
+                    _state.update { state -> state.copy(gitCommitMessage = "") }
+                    applyGitSnapshot(it)
+                    appendTerminal("Commit creado: ${it.commits.firstOrNull()?.id?.take(7) ?: "OK"}")
+                }
+                .onFailure {
+                    _state.update { state -> state.copy(gitBusy = false) }
+                    appendTerminal("No se pudo crear el commit: ${it.message}", true)
+                }
+        }
+    }
+
+    fun checkoutGitBranch(branch: String) = runGitAction("Rama activa: $branch") { gitManager.checkout(branch) }
+
+    fun showGitDiff(staged: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { gitManager.diff(staged) }
+                .onSuccess { diff -> _state.update { it.copy(gitDiff = diff) } }
+                .onFailure { appendTerminal("No se pudo obtener el diff: ${it.message}", true) }
+        }
+    }
+
+    private fun runGitAction(message: String, action: () -> GitSnapshot) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(gitBusy = true) }
+            runCatching(action)
+                .onSuccess {
+                    applyGitSnapshot(it)
+                    appendTerminal(message)
+                }
+                .onFailure {
+                    _state.update { state -> state.copy(gitBusy = false) }
+                    appendTerminal("Git: ${it.message ?: "operación fallida"}", true)
+                }
+        }
     }
 
     fun setSection(section: StudioSection) = _state.update { it.copy(activeSection = section) }
@@ -204,15 +343,37 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     fun runCommand(command: String) {
         val trimmed = command.trim()
         if (trimmed.isEmpty()) return
-        val response = when (trimmed) {
-            "zorc --version" -> "zorc no está instalado en esta versión Android."
-            "zorc nuevo" -> "Usa Explorador → Nuevo archivo para crear un documento."
-            "zorc compilar", "zorc ejecutar" -> "El compilador nativo zorc todavía no está integrado en Android."
-            "help", "ayuda" -> "Comandos disponibles: ayuda, clear, zorc --version, zorc nuevo, zorc compilar, zorc ejecutar"
-            "clear" -> { _state.update { it.copy(terminal = emptyList()) }; "" }
-            else -> "Comando no reconocido. Escribe ayuda."
+        appendTerminal("$ $trimmed")
+        when {
+            trimmed == "clear" -> _state.update { it.copy(terminal = emptyList()) }
+            trimmed == "help" || trimmed == "ayuda" ->
+                appendTerminal("Comandos: ayuda, clear, pwd, ls, zorc --version, zorc analizar, zorc nuevo, zorc ejecutar, git status, git init, git fetch, git add ., git commit -m \"mensaje\", git log, git diff")
+            trimmed == "pwd" -> appendTerminal("/data/user/0/dev.vambella.zorstudio/files/zor-project")
+            trimmed == "ls" -> _state.value.files.forEach { appendTerminal(it.path) }
+            trimmed == "zorc --version" -> appendTerminal("Zor Android Analyzer v0.1 · zorc nativo aún no integrado")
+            trimmed == "zorc nuevo" -> appendTerminal("Usa Explorador → Nuevo archivo para crear un documento.")
+            trimmed == "zorc analizar" -> analyze()
+            trimmed == "zorc compilar" || trimmed == "zorc ejecutar" ->
+                appendTerminal("El compilador nativo zorc todavía no está integrado. Usa Ejecutar · Preview para el simulador experimental.", true)
+            trimmed == "git status" -> refreshGit()
+            trimmed == "git init" -> initializeGit()
+            trimmed == "git fetch" -> fetchGit()
+            trimmed == "git add ." -> stageAllGit()
+            trimmed == "git log" -> { refreshGit(); _state.update { it.copy(activeSection = StudioSection.GIT) } }
+            trimmed == "git diff" -> showGitDiff(false)
+            trimmed == "git diff --cached" -> showGitDiff(true)
+            trimmed.startsWith("git commit -m ") -> {
+                val message = trimmed.removePrefix("git commit -m ").trim().removeSurrounding("\"")
+                setGitCommitMessage(message)
+                commitGit()
+            }
+            trimmed.startsWith("git checkout ") -> checkoutGitBranch(trimmed.removePrefix("git checkout ").trim())
+            trimmed.startsWith("git clone ") -> {
+                setGitRemoteUrl(trimmed.removePrefix("git clone ").trim())
+                cloneGitRepository()
+            }
+            else -> appendTerminal("Comando no reconocido o no compatible. Escribe ayuda.", true)
         }
-        if (response.isNotEmpty()) appendTerminal("$ $trimmed\n$response")
     }
 
     private fun appendTerminal(text: String, error: Boolean = false) =
