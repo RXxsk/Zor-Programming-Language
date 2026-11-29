@@ -206,4 +206,33 @@ mod tests {
         assert_eq!(identifier.span.start.column, 9);
         assert_eq!(identifier.span.end.column, 10);
     }
+
+    #[test]
+    fn handles_crlf_and_preserves_line_numbers() {
+        let tokens = lex("mostrar 1\\r\\nmostrar 2").unwrap();
+        let integers: Vec<_> = tokens.iter().filter_map(|token| {
+            if let TokenKind::Integer(value) = &token.kind {
+                Some((value.as_str(), token.span.start.line))
+            } else {
+                None
+            }
+        }).collect();
+        assert_eq!(integers, vec![( "1", 1), ("2", 2)]);
+    }
+
+    #[test]
+    fn recognizes_escaped_quote_and_backslash() {
+        let tokens = lex("mostrar \\"a\\\\"b\\\\c\\"").unwrap();
+        assert!(tokens.iter().any(|token| {
+            matches!(&token.kind, TokenKind::StringLiteral(value) if value == "a\\"b\\\\c")
+        }));
+    }
+
+    #[test]
+    fn accepts_empty_source_and_trailing_newline() {
+        assert!(lex("").unwrap().is_empty());
+        let tokens = lex("mostrar 1\\n").unwrap();
+        assert_eq!(tokens.iter().filter(|token| matches!(token.kind, TokenKind::Newline)).count(), 1);
+    }
+
 }
