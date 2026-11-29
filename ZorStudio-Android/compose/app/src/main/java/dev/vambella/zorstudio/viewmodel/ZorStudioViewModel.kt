@@ -30,6 +30,9 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (_state.value.files.isEmpty()) seedProject()
+        runCatching { gitCredentialStore.load() }.getOrNull()?.let { credentials ->
+            _state.update { it.copy(gitUsername = credentials.username, gitCredentialsSaved = true) }
+        }
         selectFile(_state.value.activePath)
         refreshGit()
     }
