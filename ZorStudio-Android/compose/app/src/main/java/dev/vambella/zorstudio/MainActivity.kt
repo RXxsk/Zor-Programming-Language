@@ -54,7 +54,6 @@ private fun ZorStudioRoot() {
                 StudioHeader(state)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (state.activeSection) {
-                        StudioSection.AI -> AiScreen(state.darkTheme, onInsert = { vm.updateEditor(state.editorText + "\n" + it); vm.setSection(StudioSection.CODE) })
                         StudioSection.EXPLORER -> ExplorerScreen(state, vm)
                         StudioSection.CODE -> EditorScreen(state, vm)
                         StudioSection.TERMINAL -> TerminalScreen(state, vm)
@@ -113,7 +112,7 @@ private fun FloatingNavigation(active: StudioSection, onSelect: (StudioSection) 
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val icons = listOf(Icons.Rounded.AutoAwesome, Icons.Rounded.FolderOpen, Icons.Rounded.Code, Icons.Rounded.Terminal, Icons.Rounded.AccountTree, Icons.Rounded.MoreHoriz)
+        val icons = listOf(Icons.Rounded.FolderOpen, Icons.Rounded.Code, Icons.Rounded.Terminal, Icons.Rounded.AccountTree, Icons.Rounded.MoreHoriz)
         StudioSection.entries.forEachIndexed { index, section ->
             val selected = active == section
             Column(
@@ -226,30 +225,6 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                     fontFamily = FontFamily.Monospace
                 )
             }
-        }
-    }
-    }
-}
-
-@Composable
-private fun AiScreen(dark: Boolean, onInsert: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    ScreenTitle("Asistente Zor", "Ayuda local · sin conexión a un modelo IA")
-    GlassCard(dark) {
-        Icon(Icons.Rounded.AutoAwesome, null)
-        Text("Asistente de sintaxis", fontWeight = FontWeight.SemiBold)
-        Text("Estas plantillas son ejemplos locales. La generación mediante IA se conectará cuando configuremos un proveedor seguro.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    val snippets = listOf(
-        "Plantilla de tarea" to "tarea saludar\n    mostrar \"Hola desde Zor\"",
-        "Validar indentación" to "si verdadero\n    mostrar \"Indentación de cuatro espacios\"",
-        "Plantilla concurrente" to "en paralelo\n    hilo primero\n        mostrar \"Hilo 1\""
-    )
-    snippets.forEach { (title, code) ->
-        GlassCard(dark) {
-            Text(title, fontWeight = FontWeight.Medium)
-            Text(code, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { onInsert(code) }) { Text("Insertar en el editor") }
         }
     }
     }
