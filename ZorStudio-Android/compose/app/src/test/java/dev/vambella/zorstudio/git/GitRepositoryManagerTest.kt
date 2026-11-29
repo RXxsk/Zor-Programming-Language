@@ -49,7 +49,8 @@ class GitRepositoryManagerTest {
     fun createBranchSwitchesToNewBranchAndDeleteProtectsCurrentBranch() {
         val project = temporaryFolder.newFolder("branches")
         val manager = GitRepositoryManager(project)
-        manager.initialize()
+        val initial = manager.initialize()
+        val defaultBranch = initial.branch
         project.resolve("principal.zor").writeText("mostrar 1\n")
         manager.stageAll()
         manager.commit("base")
