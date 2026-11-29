@@ -9,6 +9,10 @@ fn main() -> ExitCode {
     };
 
     if command == "--version" || command == "-V" {
+        if args.next().is_some() {
+            eprintln!("La opción de versión no acepta argumentos adicionales.");
+            return ExitCode::from(2);
+        }
         println!("zorc {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
@@ -57,7 +61,7 @@ fn main() -> ExitCode {
 
     if diagnostics.is_empty() {
         println!(
-            "Análisis léxico, sintáctico, semántico, de movimientos e indentación correctos para Zor v0.1.              No valida préstamos explícitos, capacidades ni ejecución."
+            "Análisis léxico, sintáctico, semántico, de movimientos e indentación correctos para Zor v0.1. No valida préstamos explícitos, capacidades ni ejecución."
         );
         ExitCode::SUCCESS
     } else {
