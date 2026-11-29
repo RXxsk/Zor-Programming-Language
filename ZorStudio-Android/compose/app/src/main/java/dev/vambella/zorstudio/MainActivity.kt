@@ -386,6 +386,7 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 @Composable
 private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var branchPendingDelete by remember { mutableStateOf<String?>(null) }
+    var confirmClone by remember { mutableStateOf(false) }
     LaunchedEffect(state.activeSection) {
         if (state.activeSection == StudioSection.GIT) vm.refreshGit()
     }
@@ -411,7 +412,7 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                     OutlinedButton(onClick = vm::initializeGit, enabled = !state.gitBusy, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.FolderOpen, null); Text("Inicializar")
                     }
-                    Button(onClick = vm::cloneGitRepository, enabled = !state.gitBusy && state.gitRemoteUrl.startsWith("https://"), modifier = Modifier.weight(1f)) {
+                    Button(onClick = { confirmClone = true }, enabled = !state.gitBusy && state.gitRemoteUrl.startsWith("https://"), modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Download, null); Text("Clonar")
                     }
                 }
@@ -578,6 +579,19 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         } else {
             Spacer(Modifier.weight(1f))
         }
+    }
+    if (confirmClone) {
+        AlertDialog(
+            onDismissRequest = { confirmClone = false },
+            title = { Text("Clonar repositorio") },
+            text = { Text("Clonar reemplazará el proyecto local actual de Zor Studio. Asegúrate de haber guardado o exportado tus archivos antes de continuar.") },
+            confirmButton = {
+                TextButton(onClick = { confirmClone = false; vm.cloneGitRepository() }) {
+                    Text("Clonar y reemplazar")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmClone = false }) { Text("Cancelar") } }
+        )
     }
     branchPendingDelete?.let { branchName ->
         AlertDialog(
