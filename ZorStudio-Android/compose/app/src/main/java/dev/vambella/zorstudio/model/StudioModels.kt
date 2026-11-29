@@ -11,6 +11,7 @@ data class ZorFileNode(
 data class ZorTab(val path: String, val dirty: Boolean = false)
 data class TerminalLine(val text: String, val error: Boolean = false)
 data class GitChange(val path: String, val status: String)
+data class GitCommit(val id: String, val message: String, val author: String, val timestamp: Long)
 
 data class StudioUiState(
     val darkTheme: Boolean = true,
@@ -24,7 +25,16 @@ data class StudioUiState(
     val fontSize: Int = 14,
     val showNewFileDialog: Boolean = false,
     val newFileName: String = "",
-    val isRunning: Boolean = false
+    val isRunning: Boolean = false,
+    val gitInitialized: Boolean = false,
+    val gitBranch: String = "",
+    val gitChanges: List<GitChange> = emptyList(),
+    val gitHistory: List<GitCommit> = emptyList(),
+    val gitBranches: List<String> = emptyList(),
+    val gitRemoteUrl: String = "",
+    val gitCommitMessage: String = "",
+    val gitBusy: Boolean = false,
+    val gitDiff: String = ""
 )
 
 enum class StudioSection(val label: String) {
