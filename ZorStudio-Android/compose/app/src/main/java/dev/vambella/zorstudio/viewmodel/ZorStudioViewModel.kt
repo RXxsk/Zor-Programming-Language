@@ -30,9 +30,18 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (_state.value.files.isEmpty()) seedProject()
-        runCatching { gitCredentialStore.load() }.getOrNull()?.let { credentials ->
-            _state.update { it.copy(gitUsername = credentials.username, gitCredentialsSaved = true) }
-        }
+        runCatching { gitCredentialStore.load() }
+            .onSuccess { credentials ->
+                credentials?.let {
+                    _state.update { state -> state.copy(gitUsername = it.username, gitCredentialsSaved = true) }
+                }
+            }
+            .onFailure { error ->
+                appendTerminal(
+                    "No se pudieron recuperar las credenciales Git protegidas. Vuelve a guardarlas: ${error.message ?: "error de Android Keystore"}.",
+                    true
+                )
+            }
         selectFile(_state.value.activePath)
         refreshGit()
     }
