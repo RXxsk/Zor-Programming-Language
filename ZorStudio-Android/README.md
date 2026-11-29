@@ -1,6 +1,6 @@
 # Zor Studio para Android
 
-Aplicación Android ARM64 basada en eframe. La primera versión ofrece edición de archivos `.zor` y guarda el documento en el almacenamiento privado de la aplicación.
+Aplicación Android ARM64 basada en eframe y Android NativeActivity. Esta modalidad permite empaquetar el APK sin dependencias Java externas; el teclado virtual puede tener limitaciones frente a una integración GameActivity/IME completa. La primera versión ofrece edición de archivos `.zor` y guarda el documento en el almacenamiento privado de la aplicación.
 
 ## Compilar APK
 Requisitos: Android SDK/NDK, Rust stable con `aarch64-linux-android` y `cargo-apk`.
