@@ -23,10 +23,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: android-actions/setup-android@v3
-      - name: Install Android SDK, NDK and Rust target
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;27.2.12479018
+          accept-android-sdk-licenses: true
+      - name: Install Rust Android target and cargo-apk
         working-directory: .
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           rustup target add aarch64-linux-android
           cargo install cargo-apk --locked
       - name: Run tests
