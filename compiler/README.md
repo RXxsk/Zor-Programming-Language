@@ -5,12 +5,15 @@ Este crate Rust independiente inicia el frontend del compilador y no depende de 
 ## Estado actual
 
 Implementa:
-- diagnóstico con línea y columna;
+- diagnósticos con línea y columna para errores léxicos, de indentación y sintácticos;
 - validación de indentación en múltiplos de cuatro espacios;
 - tokenización inicial de palabras clave, identificadores Unicode, números, cadenas y operadores básicos;
+- AST y parser para el subconjunto documentado de declaraciones simples y salida;
 - CLI experimental `zorc analizar` y `zorc --version`.
 
-Todavía no implementa parser, AST, análisis semántico, propiedad/préstamos, capacidades, runtime, generación de Rust ni compilación de programas Zor.
+El parser solo acepta `definir nombre = valor` y `mostrar valor`, donde valor es un entero, decimal, cadena o identificador. No implementa expresiones, bloques, análisis semántico, tipos, propiedad/préstamos, capacidades, runtime, generación de Rust ni compilación nativa.
+
+Consulta [FRONTEND_V0_1.md](../docs/FRONTEND_V0_1.md) para conocer exactamente el alcance aceptado y las reglas pendientes.
 
 ## Desarrollo
 
@@ -21,5 +24,3 @@ cargo test --manifest-path compiler/Cargo.toml
 cargo run --manifest-path compiler/Cargo.toml -- --version
 cargo run --manifest-path compiler/Cargo.toml -- analizar ../ejemplos/hola_mundo.zor
 ```
-
-La tokenización actual no fija todavía la sintaxis de comentarios, operadores compuestos ni reglas completas de cadenas. Esas decisiones se cerrarán en la especificación antes del parser.
