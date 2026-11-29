@@ -61,7 +61,7 @@ class GitRepositoryManagerTest {
         val activeDelete = runCatching { manager.deleteBranch("feature/prueba") }.exceptionOrNull()
         assertTrue(activeDelete is IllegalStateException)
 
-        manager.checkout("master")
+        manager.checkout(defaultBranch)
         val deleted = manager.deleteBranch("feature/prueba")
         assertFalse("feature/prueba" in deleted.branches)
     }
