@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn rejects_tabs() {
-        assert!(check_indentation("\\tmostrar x").iter().any(|issue| issue.contains("tabuladores")));
+        assert!(check_indentation("\tmostrar x").iter().any(|issue| issue.contains("tabuladores")));
     }
 
     #[test]
