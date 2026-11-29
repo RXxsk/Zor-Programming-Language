@@ -29,7 +29,7 @@ salto          = NEWLINE ;
 
 El fin de archivo puede terminar la última instrucción sin salto final.
 
-## 3. Reglas semánticas del subconjunto
+## 3. Reglas semánticas y de propiedad del subconjunto
 
 Estas reglas solo se aplican al ámbito global y lineal del subconjunto v0.1; no anticipan el diseño de ámbitos anidados:
 
@@ -39,8 +39,10 @@ Estas reglas solo se aplican al ámbito global y lineal del subconjunto v0.1; no
 4. No se permite declarar dos veces el mismo nombre en este ámbito.
 5. El tipo se infiere de su valor inicial: entero, decimal o texto. Una referencia hereda el tipo de la declaración referida.
 6. No hay asignación posterior, anotaciones explícitas ni conversiones en v0.1.
+7. Enteros y decimales son valores `Copy` en este subconjunto. Los valores de texto tienen un único propietario y se mueven al inicializar otra variable mediante un identificador. Después del movimiento, el nombre anterior queda inutilizable.
+8. `mostrar` solo lee el valor durante la instrucción y no consume la propiedad.
 
-La política futura de shadowing, mutabilidad y tipos debe formalizarse antes de añadir ámbitos o asignación.
+Esta regla de movimiento es deliberadamente limitada: no implementa todavía referencias explícitas, préstamos mutables, ámbitos anidados, lifetimes, colecciones ni concurrencia. No debe interpretarse como la implementación completa del modelo de memoria de Zor.
 
 ## 4. Reglas confirmadas por la línea base
 
@@ -60,7 +62,7 @@ Los escapes desconocidos producen diagnóstico léxico. Los signos de comentario
 
 ## 6. Diagnósticos y recuperación
 
-El frontend diferencia diagnósticos léxicos, de indentación, sintácticos y semánticos. Cada diagnóstico incluye línea y columna. Ante un error sintáctico, el parser descarta el resto de esa línea y continúa con la siguiente para reportar más de un problema por ejecución.
+El frontend diferencia diagnósticos léxicos, de indentación, sintácticos, semánticos y de propiedad. Cada diagnóstico incluye línea y columna. Ante un error sintáctico, el parser descarta el resto de esa línea y continúa con la siguiente para reportar más de un problema por ejecución.
 
 ## 7. Lo que todavía no se define
 
@@ -71,7 +73,7 @@ No se deben inferir reglas para:
 - comparaciones textuales y operadores compuestos;
 - bloques y condiciones;
 - funciones/tareas, parámetros y retornos;
-- ownership, préstamos y duración de referencias;
+- préstamos explícitos, referencias, lifetimes y reglas de aliasing;
 - errores, excepciones y propagación;
 - concurrencia y transferencia entre hilos;
 - comentarios y cadenas multilínea.
@@ -80,4 +82,4 @@ Estas reglas deben acordarse y añadirse a la especificación y a pruebas de con
 
 ## 8. Estado de implementación
 
-El parser v0.1 construye un AST para las declaraciones y salidas descritas arriba. El análisis semántico comprueba nombres duplicados, referencias previas e inferencia limitada de los tres tipos soportados. No ejecuta programas, no valida propiedad/préstamos ni permisos y no genera código nativo. Un análisis exitoso no implica seguridad ni validez para el lenguaje completo.
+El parser v0.1 construye un AST para las declaraciones y salidas descritas arriba. El análisis semántico comprueba nombres duplicados, referencias previas e inferencia limitada de los tres tipos soportados. El comprobador de propiedad aplica la regla Copy/Move descrita arriba y detecta usos posteriores a mover texto. No ejecuta programas, no implementa préstamos explícitos ni permisos y no genera código nativo. Un análisis exitoso no implica seguridad ni validez para el lenguaje completo.
