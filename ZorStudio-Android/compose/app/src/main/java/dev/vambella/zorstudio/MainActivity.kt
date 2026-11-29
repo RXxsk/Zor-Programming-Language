@@ -396,7 +396,7 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 Icon(Icons.Rounded.Refresh, "Actualizar estado")
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 430.dp).padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp).verticalScroll(rememberScrollState())) {
             if (!state.gitInitialized) {
                 Text("Conectar un repositorio", fontWeight = FontWeight.SemiBold)
                 Text("Inicializa Git en el proyecto actual o clona un repositorio público mediante HTTPS.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
