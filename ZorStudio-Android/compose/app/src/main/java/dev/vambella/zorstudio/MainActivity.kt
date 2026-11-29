@@ -399,7 +399,27 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         Column(Modifier.fillMaxWidth().heightIn(max = 430.dp).padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp).verticalScroll(rememberScrollState())) {
             if (!state.gitInitialized) {
                 Text("Conectar un repositorio", fontWeight = FontWeight.SemiBold)
-                Text("Inicializa Git en el proyecto actual o clona un repositorio público mediante HTTPS.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Inicializa Git en el proyecto actual o clona un repositorio por HTTPS.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = state.gitUsername,
+                    onValueChange = vm::setGitUsername,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Usuario Git (si requiere autenticación)") }
+                )
+                OutlinedTextField(
+                    value = state.gitToken,
+                    onValueChange = vm::setGitToken,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text("Token personal (PAT)") }
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (state.gitCredentialsSaved) "Credenciales protegidas" else "Token opcional", Modifier.weight(1f), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = vm::saveGitCredentials, enabled = !state.gitBusy && state.gitUsername.isNotBlank() && state.gitToken.isNotBlank()) { Text("Guardar seguro", fontSize = 10.sp) }
+                    TextButton(onClick = vm::clearGitCredentials) { Text("Borrar", fontSize = 10.sp) }
+                }
                 OutlinedTextField(
                     value = state.gitRemoteUrl,
                     onValueChange = vm::setGitRemoteUrl,
