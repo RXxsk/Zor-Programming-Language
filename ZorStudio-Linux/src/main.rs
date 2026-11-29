@@ -96,73 +96,153 @@ mod tests {
 
 impl eframe::App for ZorStudio {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Adaptar la distribución al ancho real disponible sin cambiar las funciones del editor.
+        let viewport_width = ctx.content_rect().width();
+        let compact = viewport_width < 720.0;
+
         egui::TopBottomPanel::top("topbar").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.heading(egui::RichText::new("Zor Studio").strong().color(egui::Color32::from_rgb(105, 180, 255)));
+            ui.vertical(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.heading(
+                        egui::RichText::new("Zor Studio")
+                            .strong()
+                            .color(egui::Color32::from_rgb(105, 180, 255)),
+                    );
+                    if !compact {
+                        ui.label(egui::RichText::new("Entorno de desarrollo").small().color(egui::Color32::GRAY));
+                    }
+                });
                 ui.separator();
-                if ui.button("＋ Nuevo").clicked() { self.new_file(); }
-                if ui.button("Abrir").clicked() { self.open_file(); }
-                if ui.button("Guardar").clicked() { self.save_file(); }
-                if ui.button("Revisar indentación").clicked() { self.validate_indentation(); }
-                if ui.button("Ayuda").clicked() { self.show_help = !self.show_help; }
-            });
-        });
-
-        egui::SidePanel::left("project").resizable(true).default_width(205.0).show(ctx, |ui| {
-            ui.heading("EXPLORADOR");
-            ui.label(egui::RichText::new("PROYECTO").small().strong().color(egui::Color32::GRAY));
-            ui.label("📄 programa.zor");
-            ui.separator();
-            ui.label("ARCHIVO ACTIVO");
-            ui.add(egui::TextEdit::singleline(&mut self.file_path).hint_text("Ruta del archivo .zor"));
-            ui.label(egui::RichText::new("Usa una ruta local accesible para abrir o guardar.").small().color(egui::Color32::GRAY));
-            ui.separator();
-            ui.label("HERRAMIENTAS");
-            if ui.button("Comprobar indentación").clicked() { self.validate_indentation(); }
-            if ui.button("Restaurar ejemplo").clicked() { self.source = STARTER.to_owned(); self.status = "Ejemplo restaurado.".to_owned(); }
-        });
-
-        egui::TopBottomPanel::bottom("statusbar").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("●").color(egui::Color32::from_rgb(80, 190, 120)));
-                ui.label(&self.status);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format!("{} líneas  •  {} caracteres", self.source.lines().count(), self.source.chars().count()));
-                    ui.separator();
-                    ui.label("Zor · Español latino");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("＋ Nuevo").clicked() { self.new_file(); }
+                    if ui.button("Abrir").clicked() { self.open_file(); }
+                    if ui.button("Guardar").clicked() { self.save_file(); }
+                    if ui.button("Revisar").on_hover_text("Revisar indentación de cuatro espacios").clicked() {
+                        self.validate_indentation();
+                    }
+                    if ui.button("Ayuda").clicked() { self.show_help = !self.show_help; }
                 });
             });
         });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("programa.zor");
-                ui.label(egui::RichText::new("ZOR").small().strong().color(egui::Color32::from_rgb(105, 180, 255)));
+        if compact {
+            // En teléfonos el explorador pasa a un panel desplegable para no robar
+            // el ancho del editor ni deformar el área de escritura.
+            egui::TopBottomPanel::top("mobile_project").show(ctx, |ui| {
+                egui::CollapsingHeader::new("Proyecto y herramientas")
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new("PROYECTO").small().strong().color(egui::Color32::GRAY));
+                        ui.label("📄 programa.zor");
+                        ui.separator();
+                        ui.label("ARCHIVO ACTIVO");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.file_path)
+                                .hint_text("Ruta del archivo .zor")
+                                .desired_width(ui.available_width()),
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("Comprobar indentación").clicked() { self.validate_indentation(); }
+                            if ui.button("Restaurar ejemplo").clicked() {
+                                self.source = STARTER.to_owned();
+                                self.status = "Ejemplo restaurado.".to_owned();
+                            }
+                        });
+                        ui.label(
+                            egui::RichText::new("Usa una ruta local accesible para abrir o guardar.")
+                                .small()
+                                .color(egui::Color32::GRAY),
+                        );
+                    });
             });
-            ui.separator();
-            egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.source)
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(28)
-                        .lock_focus(true)
-                );
+        } else {
+            egui::SidePanel::left("project")
+                .resizable(true)
+                .default_width(220.0)
+                .show(ctx, |ui| {
+                    ui.heading("EXPLORADOR");
+                    ui.label(egui::RichText::new("PROYECTO").small().strong().color(egui::Color32::GRAY));
+                    ui.label("📄 programa.zor");
+                    ui.separator();
+                    ui.label("ARCHIVO ACTIVO");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.file_path)
+                            .hint_text("Ruta del archivo .zor")
+                            .desired_width(ui.available_width()),
+                    );
+                    ui.label(
+                        egui::RichText::new("Usa una ruta local accesible para abrir o guardar.")
+                            .small()
+                            .color(egui::Color32::GRAY),
+                    );
+                    ui.separator();
+                    ui.label("HERRAMIENTAS");
+                    if ui.button("Comprobar indentación").clicked() { self.validate_indentation(); }
+                    if ui.button("Restaurar ejemplo").clicked() {
+                        self.source = STARTER.to_owned();
+                        self.status = "Ejemplo restaurado.".to_owned();
+                    }
+                });
+        }
+
+        egui::TopBottomPanel::bottom("statusbar").show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new("●").color(egui::Color32::from_rgb(80, 190, 120)));
+                ui.label(&self.status);
+                ui.separator();
+                ui.label(format!(
+                    "{} líneas · {} caracteres",
+                    self.source.lines().count(),
+                    self.source.chars().count()
+                ));
+                if !compact {
+                    ui.separator();
+                    ui.label("Zor · Español latino");
+                }
             });
         });
 
-        if self.show_help {
-            egui::Window::new("Ayuda de Zor Studio").open(&mut self.show_help).resizable(true).show(ctx, |ui| {
-                ui.heading("Editor de Zor");
-                ui.label("Escribe programas con extensión .zor. La indentación del lenguaje usa bloques de cuatro espacios.");
-                ui.monospace("definir mensaje = \"Hola mundo\"\nmostrar mensaje");
-                ui.separator();
-                ui.label("Esta primera versión permite crear, editar, abrir, guardar y revisar la indentación. La ejecución y compilación se conectarán cuando el compilador de Zor esté disponible.");
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.heading("programa.zor");
+                ui.label(
+                    egui::RichText::new("ZOR")
+                        .small()
+                        .strong()
+                        .color(egui::Color32::from_rgb(105, 180, 255)),
+                );
             });
+            ui.separator();
+
+            let editor_width = ui.available_width().max(120.0);
+            egui::ScrollArea::both()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.source)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(editor_width)
+                            .desired_rows(if compact { 14 } else { 28 })
+                            .lock_focus(true),
+                    );
+                });
+        });
+
+        if self.show_help {
+            egui::Window::new("Ayuda de Zor Studio")
+                .open(&mut self.show_help)
+                .resizable(!compact)
+                .default_width((viewport_width - 32.0).clamp(280.0, 560.0))
+                .show(ctx, |ui| {
+                    ui.heading("Editor de Zor");
+                    ui.label("Escribe programas con extensión .zor. La indentación del lenguaje usa bloques de cuatro espacios.");
+                    ui.monospace("definir mensaje = \"Hola mundo\"\nmostrar mensaje");
+                    ui.separator();
+                    ui.label("Esta primera versión permite crear, editar, abrir, guardar y revisar la indentación. La ejecución y compilación se conectarán cuando el compilador de Zor esté disponible.");
+                });
         }
     }
 }
-
 #[cfg(not(target_os = "android"))]
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions::default();
