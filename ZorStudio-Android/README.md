@@ -1,19 +1,23 @@
 # Zor Studio para Android
 
-**La aplicación Android distribuida se construye desde `compose/` con Jetpack Compose y Material 3.** Es la interfaz principal para teléfonos y tabletas.
+**La aplicación Android distribuida se construye desde \`compose/\` con Jetpack Compose y Material 3.**
 
-Consulta [compose/README.md](compose/README.md) para los requisitos, compilación y detalles de permisos.
+## Funciones
 
-## Diseño y permisos
+- Editor adaptable, crear y abrir documentos.
+- Storage Access Framework: acceso limitado a los archivos elegidos por el usuario.
+- Analizador integrado del subconjunto Zor v0.1 con diagnósticos léxicos, de indentación, sintácticos, semánticos y de propiedad.
+- Inferencia básica de tipos y comprobación Copy/Move limitada a enteros, decimales y texto.
+- La ejecución Preview sigue siendo un simulador experimental independiente.
 
-- Editor adaptable a pantallas pequeñas, barra de acciones y estado.
-- Crear, abrir, guardar y revisar indentación.
-- Storage Access Framework para abrir/crear documentos con el selector de Android.
-- No solicita permisos generales de almacenamiento ni acceso a todos los archivos.
-- Solo trabaja con los documentos que selecciona el usuario.
+Consulta [compose/README.md](compose/README.md) para el alcance, requisitos, pruebas y compilación.
 
-## Código Rust conservado
+## Límites importantes
 
-El proyecto Cargo y el código NativeActivity existentes se conservan como implementación anterior y para mantener las pruebas de validación Rust. El workflow de distribución actual compila el APK Compose; no empaqueta la interfaz NativeActivity anterior.
+El analizador Android no es todavía el compilador nativo Rust \`zorc\`: no genera código nativo, no ejecuta programas y no implementa préstamos explícitos ni lifetimes. Solo acepta las construcciones definidas en el subconjunto documentado Zor v0.1.
 
-La revisión de indentación es básica y no sustituye al compilador. Zor todavía no ejecuta ni compila programas reales.
+## Permisos
+
+La aplicación usa Storage Access Framework y solo trabaja con los documentos que selecciona el usuario. No solicita permisos generales de almacenamiento ni acceso a todos los archivos.
+
+El proyecto Cargo/NativeActivity anterior se conserva sin cambios y no forma parte de la aplicación Compose distribuida.
