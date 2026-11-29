@@ -18,6 +18,7 @@ pub enum DiagnosticKind {
     Indentation,
     Syntax,
     Semantic,
+    Ownership,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
