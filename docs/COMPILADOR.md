@@ -1,19 +1,22 @@
 # Diseño del compilador Zor
 
 ## 1. Objetivo
+Transformar archivos `.zor` en ejecutables nativos mediante generación de Rust y rustc, con verificaciones de seguridad obligatorias antes del codegen.
 
-Definir el pipeline que transforma un archivo `.zor` en un ejecutable nativo mediante generación de código Rust y la cadena de herramientas Rust.
+## 2. Pipeline
+1. Lectura y conservación de ruta/contenido.
+2. Lexer con posiciones.
+3. Validación de indentación de cuatro espacios.
+4. Parser y AST.
+5. Análisis semántico y de tipos.
+6. Comprobación de propiedad, movimientos, préstamos y duración de referencias.
+7. Comprobación de capacidades por módulo y llamadas a APIs sensibles.
+8. Generación de Rust seguro por defecto.
+9. Compilación mediante rustc/Cargo con argumentos separados y controlados.
+10. Empaquetado de manifiesto/metadatos de capacidades.
+11. Diagnósticos y artefacto final.
 
-## 2. Fases
-
-1. **Lectura:** cargar el archivo y conservar su ruta y contenido.
-2. **Análisis léxico:** producir tokens con posiciones de línea y columna.
-3. **Análisis de indentación:** validar niveles de cuatro espacios y representar el inicio/fin de bloques.
-4. **Análisis sintáctico:** construir nodos AST.
-5. **Análisis semántico:** validar declaraciones, ámbitos, llamadas, retornos y operaciones.
-6. **Generación:** traducir el AST a una unidad o proyecto Rust.
-7. **Compilación:** invocar `rustc` o Cargo con argumentos controlados.
-8. **Resultado:** informar errores o ubicar el ejecutable generado.
+El análisis estático no sustituye al sandbox del SO cuando se requiere contener código comprometido.
 
 ## 3. Módulos previstos
 
@@ -21,49 +24,37 @@ Definir el pipeline que transforma un archivo `.zor` en un ejecutable nativo med
 |---|---|
 | `src/lexer.rs` | Tokens y posiciones |
 | `src/parser.rs` | Gramática y AST |
-| `src/ast.rs` | Tipos de nodos |
-| `src/semantic.rs` | Validación semántica |
+| `src/ast.rs` | Nodos |
+| `src/semantic.rs` | Tipos, ámbitos y llamadas |
+| `src/ownership.rs` | Propiedad y préstamos |
+| `src/capabilities.rs` | Permisos |
 | `src/codegen.rs` | Generación de Rust |
-| `src/main.rs` | CLI y coordinación |
+| `src/main.rs` | CLI |
 
-Los nombres son una propuesta de estructura. Deben armonizarse con los módulos existentes al iniciar la implementación.
+## 4. AST y metadatos
+Los nodos deben conservar ubicación de origen. El análisis debe asociar a cada módulo sus capacidades requeridas y a cada expresión su tipo, propietario y préstamos activos. Los metadatos no conceden permisos por sí solos.
 
-## 4. AST
-
-El AST debe representar, como mínimo, declaraciones, literales, expresiones, llamadas, bloques, condicionales, bucles, tareas, retornos y construcciones de concurrencia/error que se formalicen.
-
-Cada nodo que derive de una ubicación fuente debería conservar línea y columna para diagnósticos útiles.
-
-## 5. Errores
-
-Los diagnósticos deben distinguir:
-
-- Error léxico: carácter o token inválido.
-- Error de indentación: nivel o mezcla de espacios/tabuladores no permitida.
-- Error sintáctico: secuencia que no pertenece a la gramática.
-- Error semántico: referencia, tipo o retorno inválido.
-- Error de backend: fallo al generar o compilar Rust.
-
-Los mensajes dirigidos al usuario deben ser claros y, cuando sea posible, indicar archivo, línea, columna y sugerencia.
+## 5. Diagnósticos
+Distinguir errores léxicos, indentación, sintaxis, semántica, memoria, permisos y backend. Incluir archivo, línea, columna y sugerencia cuando sea posible.
 
 ## 6. Seguridad al invocar herramientas
+- Nunca concatenar entrada del usuario en comandos de shell.
+- Invocar procesos con argumentos separados.
+- Validar rutas y prevenir traversal.
+- Capturar salida y código de retorno.
+- No sobrescribir archivos sin política explícita.
+- No ejecutar scripts de dependencias con privilegios elevados por defecto.
+- Fijar y verificar versiones de herramientas.
 
-- No concatenar entrada de usuario en comandos de shell.
-- Preferir invocación de procesos con argumentos separados.
-- Validar rutas de entrada y salida.
-- Capturar stdout, stderr y código de salida.
-- No sobrescribir archivos del usuario sin una política explícita.
+## 7. Reglas del generador
+- Emitir Rust seguro por defecto.
+- No generar `unsafe` para código Zor ordinario.
+- No insertar código fuente como texto sin validar y escapar.
+- Usar APIs tipadas para runtime y capacidades.
+- No degradar silenciosamente a modo inseguro si falla el análisis.
 
-## 7. Pruebas requeridas
+## 8. Pruebas
+Lexer/parser, indentación, precedencia, AST, diagnósticos, movimientos/préstamos inválidos, permisos denegados, golden tests, ausencia de `unsafe` no autorizado, compilación de ejemplos y fuzzing.
 
-- Tokens para cada palabra clave y operador.
-- Indentación válida y casos inválidos.
-- Precedencia y asociatividad de operadores.
-- AST esperado para cada construcción.
-- Diagnósticos con posiciones correctas.
-- Golden tests del código Rust generado.
-- Compilación y ejecución de ejemplos mínimos.
-
-## 8. Estado
-
-Este documento describe el diseño del pipeline. Cada fase pasará a estado **implementado** cuando exista código y a **probado** cuando haya pruebas reproducibles que la cubran.
+## 9. Estado
+Diseño pendiente de implementación y pruebas. Una fase solo se marcará implementada/probada con evidencia en código y tests.
