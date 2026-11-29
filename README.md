@@ -8,7 +8,7 @@
 - **Autor del lenguaje:** A. Vambella Dev
 - **Backend previsto:** Rust y LLVM, mediante generación de código Rust y herramientas del ecosistema Rust
 
-> **Estado del proyecto:** existe un frontend experimental inicial de `zorc` con lexer, validación de indentación, AST y parser para un subconjunto limitado. Todavía no es un compilador completo: no implementa análisis semántico, sistema de tipos, propiedad/préstamos, runtime, Zor Shield ni generación de ejecutables nativos. Los diseños documentados no equivalen a características implementadas, probadas o auditadas.
+> **Estado del proyecto:** existe un frontend experimental de `zorc` con lexer, validación de indentación, AST, parser, análisis semántico básico y un comprobador limitado de movimientos de texto para el subconjunto v0.1. No es un compilador completo ni implementa el sistema general de tipos, préstamos explícitos, runtime, Zor Shield o generación de ejecutables nativos. Los diseños documentados no equivalen a características implementadas, probadas o auditadas.
 
 ## Objetivos
 
