@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,7 +56,7 @@ private fun ZorStudioRoot() {
                 StudioHeader(state)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (state.activeSection) {
-                        StudioSection.AI -> AiScreen(onInsert = { vm.updateEditor(state.editorText + "\n" + it); vm.setSection(StudioSection.CODE) })
+                        StudioSection.AI -> AiScreen(state.darkTheme, onInsert = { vm.updateEditor(state.editorText + "\n" + it); vm.setSection(StudioSection.CODE) })
                         StudioSection.EXPLORER -> ExplorerScreen(state, vm)
                         StudioSection.CODE -> EditorScreen(state, vm)
                         StudioSection.TERMINAL -> TerminalScreen(state, vm)
@@ -142,19 +143,20 @@ private fun ScreenTitle(title: String, subtitle: String, trailing: @Composable R
 }
 
 @Composable
-private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun GlassCard(dark: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
-        .glassSurface(isSystemInDarkTheme(), 16).padding(14.dp), content = content)
+        .glassSurface(dark, 16).padding(14.dp), content = content)
 }
 
 @Composable
 private fun ExplorerScreen(state: StudioUiState, vm: ZorStudioViewModel) {
+    Column(Modifier.fillMaxSize()) {
     ScreenTitle("Explorador", "Proyecto local · almacenamiento privado") {
         IconButton(onClick = { vm.showCreateDialog(true) }) { Icon(Icons.Rounded.Add, "Nuevo archivo") }
     }
     OutlinedTextField(state.search, vm::setSearch, Modifier.fillMaxWidth().padding(horizontal = 14.dp),
         placeholder = { Text("Buscar archivos") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
-    LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
         val filtered = state.files.filter { it.path.contains(state.search, true) }
         items(filtered, key = { it.path }) { file ->
             Row(Modifier.fillMaxWidth().clickable { vm.selectFile(file.path); vm.setSection(StudioSection.CODE) }
@@ -170,10 +172,12 @@ private fun ExplorerScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .16f))
         }
     }
+    }
 }
 
 @Composable
 private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
+    Column(Modifier.fillMaxSize()) {
     ScreenTitle(state.activePath.substringAfterLast('/'), "EDITOR ZOR  ·  UTF-8") {
         IconButton(onClick = vm::undo) { Icon(Icons.Rounded.Undo, "Deshacer") }
         IconButton(onClick = vm::redo) { Icon(Icons.Rounded.Redo, "Rehacer") }
@@ -182,7 +186,7 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         OutlinedButton(onClick = vm::analyze, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.BugReport, null); Text("Analizar") }
         Button(onClick = vm::executePreview, modifier = Modifier.weight(1.2f)) { Icon(Icons.Rounded.PlayArrow, null); Text("Ejecutar · Preview") }
     }
-    Row(Modifier.fillMaxSize().padding(12.dp).glassSurface(state.darkTheme, 16).padding(10.dp)) {
+    Row(Modifier.weight(1f).fillMaxWidth().padding(12.dp).glassSurface(state.darkTheme, 16).padding(10.dp)) {
         val lineCount = state.editorText.count { it == '\n' } + 1
         Column(Modifier.padding(end = 10.dp), horizontalAlignment = Alignment.End) {
             repeat(lineCount.coerceAtMost(200)) { Text((it + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp, fontFamily = FontFamily.Monospace) }
@@ -206,12 +210,14 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             decorationBox = { inner -> Box { if (state.editorText.isEmpty()) Text("# Escribe tu programa Zor…", color = MaterialTheme.colorScheme.onSurfaceVariant); inner() } }
         )
     }
+    }
 }
 
 @Composable
-private fun AiScreen(onInsert: (String) -> Unit) {
+private fun AiScreen(dark: Boolean, onInsert: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     ScreenTitle("Asistente Zor", "Ayuda local · sin conexión a un modelo IA")
-    GlassCard {
+    GlassCard(dark) {
         Icon(Icons.Rounded.AutoAwesome, null)
         Text("Asistente de sintaxis", fontWeight = FontWeight.SemiBold)
         Text("Estas plantillas son ejemplos locales. La generación mediante IA se conectará cuando configuremos un proveedor seguro.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -228,10 +234,12 @@ private fun AiScreen(onInsert: (String) -> Unit) {
             TextButton(onClick = { onInsert(code) }) { Text("Insertar en el editor") }
         }
     }
+    }
 }
 
 @Composable
 private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
+    Column(Modifier.fillMaxSize()) {
     ScreenTitle("Terminal", "Consola local · zorc aún no está integrado")
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
         LazyColumn(Modifier.weight(1f), reverseLayout = false) {
@@ -246,16 +254,18 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             IconButton(onClick = { vm.runCommand(command); command = "" }) { Icon(Icons.Rounded.Send, "Enviar comando") }
         }
     }
+    }
 }
 
 @Composable
 private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
+    Column(Modifier.fillMaxSize()) {
     ScreenTitle("Control de versiones", "Estado de integración")
     GlassCard {
         Text("Git no está conectado", fontWeight = FontWeight.SemiBold)
         Text("Los archivos viven en el almacenamiento privado de la aplicación. Esta pantalla no crea commits ni modifica repositorios.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    LazyColumn {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
         items(state.files) { file ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.InsertDriveFile, null, modifier = Modifier.size(18.dp))
@@ -264,10 +274,12 @@ private fun GitScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             }
         }
     }
+    }
 }
 
 @Composable
 private fun MoreScreen(state: StudioUiState, vm: ZorStudioViewModel) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     ScreenTitle("Más", "Preferencias y guía de Zor")
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,3 +302,5 @@ private fun MoreScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     }
     Text("Zor Studio 3.0 · Creado por A. Vambella Dev", Modifier.padding(20.dp), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+    }
