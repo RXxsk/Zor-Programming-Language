@@ -1,4 +1,4 @@
-pub(super) fn check_indentation(source: &str) -> Vec<String> {
+pub fn check_indentation(source: &str) -> Vec<String> {
     let mut issues = Vec::new();
     for (index, line) in source.lines().enumerate() {
         let leading = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect::<String>();
