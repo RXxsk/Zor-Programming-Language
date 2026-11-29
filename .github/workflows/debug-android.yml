@@ -58,7 +58,7 @@ jobs:
           grep -F "package: name='dev.vambella.zorstudio'" /tmp/zor-apk-badging.txt
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml | tee /tmp/zor-apk-manifest.txt
           grep -F 'android.app.NativeActivity' /tmp/zor-apk-manifest.txt
-          grep -F 'android:hasCode(0x0101000c)=false' /tmp/zor-apk-manifest.txt
+          grep -E 'android:hasCode\(0x0101000c\)=\(type 0x12\)0x0([[:space:]]|$)' /tmp/zor-apk-manifest.txt
           unzip -Z1 "$APK" | grep -Fx "lib/arm64-v8a/libzor_studio_android.so"
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
