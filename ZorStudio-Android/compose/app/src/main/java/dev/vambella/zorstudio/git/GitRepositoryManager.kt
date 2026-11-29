@@ -30,7 +30,7 @@ class GitRepositoryManager(private val directory: File) {
 
     fun initialize(): GitSnapshot {
         directory.mkdirs()
-        Git.init().setDirectory(directory).call().use { }
+        if (!File(directory, ".git").exists()) Git.init().setDirectory(directory).call().use { }
         return snapshot()
     }
 
@@ -57,6 +57,19 @@ class GitRepositoryManager(private val directory: File) {
             error("No se pudo activar el repositorio clonado; se restauró el proyecto anterior.")
         }
         backup.deleteRecursively()
+        return snapshot()
+    }
+
+    fun configureRemote(rawUrl: String): GitSnapshot {
+        val url = rawUrl.trim()
+        require(url.startsWith("https://", ignoreCase = true)) { "El remoto debe usar HTTPS." }
+        require(url.length <= 2048 && !url.contains('\n') && !url.contains('\r')) { "URL no válida." }
+        open().use { git ->
+            val config = git.repository.config
+            config.setString("remote", "origin", "url", url)
+            config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*")
+            config.save()
+        }
         return snapshot()
     }
 
