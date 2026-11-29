@@ -1,0 +1,12 @@
+[package]
+name = "zor-studio-linux"
+version = "0.1.0"
+edition = "2021"
+description = "Entorno de desarrollo de Zor para Linux"
+
+[[bin]]
+name = "zor-studio"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"
