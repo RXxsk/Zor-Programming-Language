@@ -77,12 +77,6 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             val root = File(getApplication<Application>().filesDir, "zor-project")
             root.mkdirs()
-            val expected = _state.value.files.filterNot { it.isDirectory }.map { it.path }.toSet()
-            root.walkTopDown().filter { it.isFile && !it.toRelativeString(root).startsWith(".git/") && it.name != ".git" }
-                .forEach { file ->
-                    val relative = file.toRelativeString(root).replace(File.separatorChar, '/')
-                    if (relative !in expected) file.delete()
-                }
             _state.value.files.filterNot { it.isDirectory }.forEach { node ->
                 val target = projectFile(node.path)
                 target.parentFile?.mkdirs()
@@ -101,7 +95,9 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val bytes = file.readBytes()
                 if (bytes.any { it == 0.toByte() }) return@runCatching null
-                ZorFileNode(file.toRelativeString(root).replace(File.separatorChar, '/'), bytes.toString(Charsets.UTF_8))
+                val decoded = bytes.toString(Charsets.UTF_8)
+                if (!decoded.toByteArray(Charsets.UTF_8).contentEquals(bytes)) return@runCatching null
+                ZorFileNode(file.toRelativeString(root).replace(File.separatorChar, '/'), decoded)
             }.getOrNull()
         }.toList().sortedBy { it.path }
     }
@@ -292,6 +288,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             undo.clear()
             redo.clear()
         }
+        runCatching { projectFile(path).delete() }
         persist()
         appendTerminal("Archivo eliminado: $path")
     }
