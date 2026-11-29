@@ -208,6 +208,26 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
             decorationBox = { inner -> Box { if (state.editorText.isEmpty()) Text("# Escribe tu programa Zor…", color = MaterialTheme.colorScheme.onSurfaceVariant); inner() } }
         )
     }
+    if (state.diagnostics.isNotEmpty()) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 140.dp)
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+                .verticalScroll(rememberScrollState())
+                .glassSurface(state.darkTheme, 12)
+                .padding(10.dp)
+        ) {
+            Text("Diagnósticos · Zor v0.1", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            state.diagnostics.forEach { diagnostic ->
+                Text(
+                    diagnostic,
+                    modifier = Modifier.padding(top = 5.dp),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
     }
 }
 
