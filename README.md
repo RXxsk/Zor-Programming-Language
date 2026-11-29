@@ -31,6 +31,7 @@
 - [Diseño del runtime](docs/RUNTIME.md)
 - [Seguridad de Zor](docs/SEGURIDAD.md)
 - [Modelo de memoria segura](docs/MODELO_MEMORIA.md)
+- [Propuesta de préstamos y ámbitos v0.2 (borrador)](docs/PROPUESTA_PRESTAMOS_V0_2.md)
 - [Zor Shield: aislamiento y capacidades](docs/ZOR_SHIELD.md)
 - [Plan de desarrollo](docs/PLAN_DESARROLLO.md)
 - [Ejemplo: Hola, mundo](ejemplos/hola_mundo.zor)
