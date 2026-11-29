@@ -6,9 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -241,7 +239,7 @@ private fun AiScreen(dark: Boolean, onInsert: (String) -> Unit) {
 private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     Column(Modifier.fillMaxSize()) {
     ScreenTitle("Terminal", "Consola local · zorc aún no está integrado")
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
+    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
         LazyColumn(Modifier.weight(1f), reverseLayout = false) {
             items(state.terminal) { line ->
                 Text(line.text, color = if (line.error) Color(0xFFE28C8C) else MaterialTheme.colorScheme.onBackground, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
