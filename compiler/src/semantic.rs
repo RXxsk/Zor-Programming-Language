@@ -19,7 +19,7 @@ pub struct Symbol {
     pub declaration: Span,
 }
 
-/// Resultado determinista del análisis semántico.
+/// Resultado del análisis semántico; conserva el orden de declaración en el fuente.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SemanticModel {
     pub symbols: Vec<Symbol>,
@@ -30,15 +30,16 @@ pub struct SemanticModel {
 /// Las declaraciones son inmutables y visibles desde el punto en que aparecen.
 /// No se permite redeclarar un nombre en el ámbito global de este subconjunto.
 pub fn analyze(program: &Program) -> Result<SemanticModel, Vec<Diagnostic>> {
-    let mut symbols = BTreeMap::<String, Symbol>::new();
+    let mut symbol_index = BTreeMap::<String, Symbol>::new();
+    let mut declared_symbols = Vec::new();
     let mut diagnostics = Vec::new();
 
     for statement in &program.statements {
         match &statement.kind {
             StatementKind::Define { name, value } => {
-                let inferred = infer_expression(value, &symbols, &mut diagnostics);
+                let inferred = infer_expression(value, &symbol_index, &mut diagnostics);
 
-                if symbols.contains_key(name) {
+                if symbol_index.contains_key(name) {
                     diagnostics.push(Diagnostic {
                         kind: DiagnosticKind::Semantic,
                         message: format!("El nombre '{name}' ya fue declarado en este ámbito."),
@@ -48,22 +49,24 @@ pub fn analyze(program: &Program) -> Result<SemanticModel, Vec<Diagnostic>> {
                 }
 
                 if let Some(ty) = inferred {
-                    symbols.insert(name.clone(), Symbol {
+                    let symbol = Symbol {
                         name: name.clone(),
                         ty,
                         declaration: statement.span,
-                    });
+                    };
+                    symbol_index.insert(name.clone(), symbol.clone());
+                    declared_symbols.push(symbol);
                 }
             }
             StatementKind::Show { value } => {
-                let _ = infer_expression(value, &symbols, &mut diagnostics);
+                let _ = infer_expression(value, &symbol_index, &mut diagnostics);
             }
         }
     }
 
     if diagnostics.is_empty() {
         Ok(SemanticModel {
-            symbols: symbols.into_values().collect(),
+            symbols: declared_symbols,
         })
     } else {
         Err(diagnostics)
