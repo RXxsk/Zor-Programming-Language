@@ -11,9 +11,14 @@ class ZorPreviewRuntime {
         val variables = linkedMapOf<String, String>()
         val output = mutableListOf<String>()
         val errors = mutableListOf<String>()
+        var skippedBlockIndent: Int? = null
         source.lines().forEachIndexed { index, raw ->
+            val indent = raw.takeWhile { it == ' ' }.length
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
+            val skipIndent = skippedBlockIndent
+            if (skipIndent != null && indent > skipIndent) return@forEachIndexed
+            if (skipIndent != null) skippedBlockIndent = null
             when {
                 line.startsWith("definir ") -> {
                     val assignment = line.removePrefix("definir ").split("=", limit = 2)
@@ -35,6 +40,7 @@ class ZorPreviewRuntime {
                     line.startsWith("en paralelo") || line.startsWith("hilo ") ||
                     line.startsWith("intentar") || line.startsWith("si falla") -> {
                     errors += "Línea ${index + 1}: estructura reconocida, pero aún no ejecutada por el simulador."
+                    skippedBlockIndent = indent
                 }
                 else -> errors += "Línea ${index + 1}: instrucción fuera del subconjunto experimental."
             }
