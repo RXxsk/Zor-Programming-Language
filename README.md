@@ -8,7 +8,7 @@
 - **Autor del lenguaje:** A. Vambella Dev
 - **Backend previsto:** Rust y LLVM, mediante generación de código Rust y herramientas del ecosistema Rust
 
-> **Estado del proyecto:** este repositorio contiene documentación fundacional y diseños de arquitectura. No implica que el compilador, runtime, sistema de memoria segura o Zor Shield estén implementados, probados o auditados.
+> **Estado del proyecto:** existe un frontend experimental inicial de `zorc` con lexer, validación de indentación, AST y parser para un subconjunto limitado. Todavía no es un compilador completo: no implementa análisis semántico, sistema de tipos, propiedad/préstamos, runtime, Zor Shield ni generación de ejecutables nativos. Los diseños documentados no equivalen a características implementadas, probadas o auditadas.
 
 ## Objetivos
 
@@ -25,6 +25,7 @@
 ## Documentación
 
 - [Especificación del lenguaje](docs/ESPECIFICACION.md)
+- [Subconjunto ejecutable del frontend v0.1](docs/FRONTEND_V0_1.md)
 - [Arquitectura general](docs/ARQUITECTURA.md)
 - [Diseño del compilador](docs/COMPILADOR.md)
 - [Diseño del runtime](docs/RUNTIME.md)
@@ -43,7 +44,7 @@ La primera versión del entorno gráfico está organizada por plataforma:
 - [Zor Studio para Linux](ZorStudio-Linux/README.md)
 - [Compilación, pruebas y Releases](docs/ZOR_STUDIO_CI.md)
 
-La versión inicial incluye edición de archivos `.zor`, apertura/guardado por ruta local y revisión básica de indentación. Todavía no ejecuta ni compila programas Zor: esa integración depende de que el compilador esté implementado.
+La versión inicial incluye edición de archivos `.zor`, apertura/guardado por ruta local y revisión básica de indentación. Todavía no ejecuta programas Zor ni genera ejecutables nativos: esa integración depende de completar el compilador y runtime.
 
 ## Herramientas previstas
 
