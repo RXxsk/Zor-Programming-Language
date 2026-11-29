@@ -77,6 +77,13 @@ class GitRepositoryManager(private val directory: File) {
         }
 
         // Keep the previous project as a recoverable backup; never delete user data here.
+        activateClone(staging, backup)
+        return snapshot()
+    }
+
+    internal fun activateClone(staging: File, backup: File) {
+        check(staging.isDirectory) { "El repositorio clonado no está disponible." }
+        check(!backup.exists()) { "La copia de seguridad ya existe." }
         if (directory.exists() && !directory.renameTo(backup)) {
             staging.deleteRecursively()
             error("No se pudo respaldar el proyecto actual; no se reemplazó.")
@@ -86,23 +93,8 @@ class GitRepositoryManager(private val directory: File) {
             staging.deleteRecursively()
             if (restored) {
                 error("No se pudo activar el repositorio clonado; se restauró el proyecto anterior.")
-            } else {
-                error("No se pudo activar el repositorio. El proyecto anterior permanece respaldado en ${backup.absolutePath}.")
             }
-        }
-        return snapshot()
-    }
-
-    internal fun activateCloneForTest(staging: File, backup: File) {
-        check(staging.isDirectory) { "El repositorio clonado no está disponible." }
-        check(!backup.exists()) { "La copia de seguridad ya existe." }
-        if (directory.exists() && !directory.renameTo(backup)) {
-            error("No se pudo respaldar el proyecto actual; no se reemplazó.")
-        }
-        if (!staging.renameTo(directory)) {
-            val restored = !backup.exists() || backup.renameTo(directory)
-            if (restored) error("No se pudo activar el repositorio clonado; se restauró el proyecto anterior.")
-            error("No se pudo activar el repositorio; el proyecto anterior permanece respaldado.")
+            error("No se pudo activar el repositorio; el proyecto anterior permanece respaldado en ${backup.absolutePath}.")
         }
     }
 
