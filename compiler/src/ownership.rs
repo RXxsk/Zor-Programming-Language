@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::ast::{ExpressionKind, Program, StatementKind};
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
@@ -17,24 +17,24 @@ pub fn check_ownership(
         .iter()
         .map(|symbol| (symbol.name.as_str(), symbol.ty))
         .collect();
-    let mut moved = BTreeSet::<String>::new();
+    let mut moved = BTreeMap::<String, crate::diagnostic::Span>::new();
     let mut diagnostics = Vec::new();
 
     for statement in &program.statements {
         match &statement.kind {
             StatementKind::Define { value, .. } => {
                 if let ExpressionKind::Identifier(name) = &value.kind {
-                    if moved.contains(name) {
-                        diagnostics.push(use_after_move(name, value.span));
+                    if let Some(moved_at) = moved.get(name) {
+                        diagnostics.push(use_after_move(name, value.span, *moved_at));
                     } else if types.get(name.as_str()) == Some(&SemanticType::Text) {
-                        moved.insert(name.clone());
+                        moved.insert(name.clone(), value.span);
                     }
                 }
             }
             StatementKind::Show { value } => {
                 if let ExpressionKind::Identifier(name) = &value.kind {
-                    if moved.contains(name) {
-                        diagnostics.push(use_after_move(name, value.span));
+                    if let Some(moved_at) = moved.get(name) {
+                        diagnostics.push(use_after_move(name, value.span, *moved_at));
                     }
                 }
             }
@@ -48,10 +48,17 @@ pub fn check_ownership(
     }
 }
 
-fn use_after_move(name: &str, span: crate::diagnostic::Span) -> Diagnostic {
+fn use_after_move(
+    name: &str,
+    span: crate::diagnostic::Span,
+    moved_at: crate::diagnostic::Span,
+) -> Diagnostic {
     Diagnostic {
         kind: DiagnosticKind::Ownership,
-        message: format!("No se puede usar '{name}': su valor de texto ya fue movido."),
+        message: format!(
+            "No se puede usar '{name}': su valor de texto ya fue movido en la línea {}, columna {}.",
+            moved_at.start.line, moved_at.start.column
+        ),
         span,
     }
 }
@@ -83,6 +90,7 @@ mod tests {
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].kind, DiagnosticKind::Ownership);
         assert!(errors[0].message.contains("ya fue movido"));
+        assert!(errors[0].message.contains("línea 2"));
     }
 
     #[test]
