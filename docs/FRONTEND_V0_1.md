@@ -2,7 +2,7 @@
 
 **Estado:** especificación de implementación limitada. No reemplaza la especificación general 3.0.0.
 
-Este documento fija únicamente la primera porción que el parser puede aceptar sin inventar semánticas para las construcciones todavía pendientes.
+Este documento fija únicamente la primera porción que el frontend acepta sin inventar semánticas para las construcciones todavía pendientes.
 
 ## 1. Alcance
 
@@ -17,8 +17,6 @@ No acepta todavía expresiones aritméticas, condiciones, bucles, tareas, funcio
 
 ## 2. Gramática del subconjunto
 
-La siguiente gramática describe exclusivamente lo que acepta el parser v0.1:
-
 ```ebnf
 programa       = { linea } ;
 linea          = [ instruccion ] , salto ;
@@ -31,7 +29,20 @@ salto          = NEWLINE ;
 
 El fin de archivo puede terminar la última instrucción sin salto final.
 
-## 3. Reglas confirmadas por la línea base
+## 3. Reglas semánticas del subconjunto
+
+Estas reglas solo se aplican al ámbito global y lineal del subconjunto v0.1; no anticipan el diseño de ámbitos anidados:
+
+1. Las declaraciones son inmutables.
+2. Una declaración se hace visible después de analizar su valor inicial.
+3. Un identificador solo puede referirse a una declaración anterior.
+4. No se permite declarar dos veces el mismo nombre en este ámbito.
+5. El tipo se infiere de su valor inicial: entero, decimal o texto. Una referencia hereda el tipo de la declaración referida.
+6. No hay asignación posterior, anotaciones explícitas ni conversiones en v0.1.
+
+La política futura de shadowing, mutabilidad y tipos debe formalizarse antes de añadir ámbitos o asignación.
+
+## 4. Reglas confirmadas por la línea base
 
 - Los archivos usan la extensión `.zor`.
 - Los bloques del lenguaje completo se diseñan con cuatro espacios por nivel.
@@ -39,7 +50,7 @@ El fin de archivo puede terminar la última instrucción sin salto final.
 - El ejemplo canónico de salida es `mostrar "Hola, mundo desde Zor"`.
 - La forma `definir nombre = valor` se usa como forma inicial de declaración.
 
-## 4. Literales e identificadores
+## 5. Literales e identificadores
 
 La implementación inicial reconoce enteros decimales no negativos, números decimales con punto y al menos un dígito a cada lado, cadenas de una línea delimitadas por comillas dobles e identificadores Unicode alfabéticos con dígitos o guion bajo posteriores.
 
@@ -47,15 +58,15 @@ Escapes reconocidos por el lexer: `\\n`, `\\r`, `\\t`, `\"` y `\\\\`.
 
 Los escapes desconocidos producen diagnóstico léxico. Los signos de comentario y cadenas multilínea quedan pendientes de una decisión formal.
 
-## 5. Diagnósticos y recuperación
+## 6. Diagnósticos y recuperación
 
-El frontend diferencia diagnósticos léxicos, de indentación y sintácticos. Cada diagnóstico incluye línea y columna. Ante un error sintáctico, el parser descarta el resto de esa línea y continúa con la siguiente para reportar más de un problema por ejecución.
+El frontend diferencia diagnósticos léxicos, de indentación, sintácticos y semánticos. Cada diagnóstico incluye línea y columna. Ante un error sintáctico, el parser descarta el resto de esa línea y continúa con la siguiente para reportar más de un problema por ejecución.
 
-## 6. Lo que todavía no se define
+## 7. Lo que todavía no se define
 
 No se deben inferir reglas para:
-- mutabilidad, tipos e inferencia;
-- ámbitos y reglas de nombres;
+- mutabilidad y ámbitos anidados;
+- tipos dinámicos completos, booleanos, listas, mapas y nulo;
 - precedencia y asociatividad de operadores;
 - comparaciones textuales y operadores compuestos;
 - bloques y condiciones;
@@ -67,6 +78,6 @@ No se deben inferir reglas para:
 
 Estas reglas deben acordarse y añadirse a la especificación y a pruebas de conformidad antes de ampliar el parser.
 
-## 7. Estado de implementación
+## 8. Estado de implementación
 
-El parser v0.1 construye un AST para las declaraciones y salidas descritas arriba. No ejecuta programas, no valida nombres ni tipos y no genera código nativo. Un AST correcto no implica validez semántica ni seguridad del programa.
+El parser v0.1 construye un AST para las declaraciones y salidas descritas arriba. El análisis semántico comprueba nombres duplicados, referencias previas e inferencia limitada de los tres tipos soportados. No ejecuta programas, no valida propiedad/préstamos ni permisos y no genera código nativo. Un análisis exitoso no implica seguridad ni validez para el lenguaje completo.
