@@ -1,52 +1,54 @@
-# Zor Studio: compilación, pruebas y publicaciones
+# Zor Studio: estructura, compilación y publicaciones
 
-**Estado:** infraestructura CI/CD inicial; pendiente de incorporar el código fuente de Zor Studio y validar ejecuciones reales.
+**Estado:** primera implementación del IDE y workflows de validación añadidos en la rama de desarrollo. Las ejecuciones de CI aún deben confirmar que cada plataforma compila correctamente.
 
-## Objetivo
+## Estructura de aplicaciones
 
-Distribuir una única versión de Zor Studio en tres artefactos:
+- `ZorStudio-Windows/`: aplicación de escritorio Windows x64.
+- `ZorStudio-Android/`: aplicación Android ARM64, con manifiesto y entrada nativa Android.
+- `ZorStudio-Linux/`: aplicación de escritorio Linux x86_64.
 
-- Windows x64: `Zor-Studio-Windows-x64.exe`
-- Android ARM64: `Zor-Studio-Android-arm64-debug.apk`
-- Linux x86_64: `Zor-Studio-Linux-x86_64.tar.gz`
+Cada carpeta contiene su propio `Cargo.toml`, código fuente y README. Las tres interfaces comparten las funciones principales del editor, adaptadas a la plataforma.
 
-## Workflows
+## Funciones implementadas en esta primera versión
 
-| Workflow | Responsabilidad |
-|---|---|
-| `debug-windows.yml` | Pruebas Rust y compilación Windows x64; guarda artefacto temporal. |
-| `debug-android.yml` | Pruebas Rust y generación APK Android ARM64; guarda artefacto temporal. |
-| `debug-linux.yml` | Pruebas Rust y compilación Linux x86_64; guarda artefacto temporal. |
-| `upload-release.yml` | Publicación manual de una sola Release con los tres artefactos aprobados. |
+- Editor de texto monoespaciado para archivos `.zor`.
+- Crear, abrir y guardar documentos mediante rutas locales.
+- Explorador y panel de estado.
+- Ejemplo inicial de sintaxis Zor.
+- Comprobación básica de indentación: bloques de cuatro espacios y rechazo de tabuladores.
+- Ayuda integrada.
 
-Los tres workflows Debug se ejecutan en push, pull request y manualmente. No publican Releases. Los artefactos Debug expiran en 30 días.
+**Límite funcional importante:** todavía no ejecuta ni compila programas Zor. La comprobación disponible solo valida reglas sencillas de indentación; no es un parser ni sustituye al compilador. La integración con el compilador se añadirá cuando exista su implementación ejecutable.
+
+## Workflows Debug
+
+| Workflow | Proyecto | Artefacto |
+|---|---|---|
+| `debug-windows.yml` | `ZorStudio-Windows` | `Zor-Studio-Windows-x64.exe` |
+| `debug-android.yml` | `ZorStudio-Android` | `Zor-Studio-Android-arm64-debug.apk` |
+| `debug-linux.yml` | `ZorStudio-Linux` | `Zor-Studio-Linux-x86_64.tar.gz` |
+
+Cada workflow ejecuta las pruebas y construye su proyecto de forma independiente. Los artefactos Debug expiran en 30 días.
 
 ## Flujo de publicación
 
-1. Integrar el código de Zor Studio en `main`.
+1. Integrar los cambios aprobados en `main`.
 2. Ejecutar los tres workflows Debug sobre el mismo commit de `main`.
 3. Confirmar que los tres terminaron con resultado `success`.
-4. En Actions, ejecutar manualmente **Zor Studio - Upload Release**.
-5. Proporcionar versión semántica y los tres IDs de ejecución Debug.
-6. El workflow comprueba nombre, rama, estado y SHA idéntico de los tres runs.
-7. Descarga los tres artefactos y crea un único tag y una única GitHub Release con los tres archivos.
+4. Ejecutar manualmente **Zor Studio - Upload Release** desde GitHub Actions.
+5. Proporcionar la versión semántica y los tres IDs de ejecución.
+6. El workflow comprueba que los runs sean los workflows esperados, hayan pasado en `main` y correspondan al mismo SHA.
+7. Descarga los tres artefactos y crea una única GitHub Release con los tres archivos.
 
-Se recomienda configurar el environment `zor-studio-release` con required reviewers para exigir aprobación humana antes de publicar.
-
-## Estado de compilabilidad actual
-
-El repositorio todavía no contiene `Cargo.toml`, el binario `zor-studio`, ni `AndroidManifest.xml`. Por tanto, los workflows están preparados como infraestructura, pero las compilaciones no podrán pasar hasta que se añada el proyecto fuente y su configuración Android. Los pasos de verificación fallan explícitamente en vez de generar artefactos falsos.
+Se recomienda configurar el environment `zor-studio-release` con required reviewers. El workflow de publicación no se dispara automáticamente.
 
 ## Firma y claves
 
-No se guardarán claves privadas, keystores, certificados ni contraseñas en Git. Tampoco se generará una clave nueva en cada compilación: las claves de firma de una aplicación deben ser persistentes para conservar su identidad y permitir actualizaciones.
+No se guardan claves privadas, keystores, certificados ni contraseñas en Git.
 
-- Android: keystore de publicación persistente, protegido mediante GitHub Actions Secrets (por ejemplo `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`).
-- Windows: certificado de firma de código emitido por una autoridad certificadora, protegido como secreto (PFX y contraseña). Un certificado autofirmado no proporciona confianza pública de Windows.
-- Linux: firma verificable de los artefactos mediante una clave OpenPGP persistente o un mecanismo de firma de releases.
+- Android: keystore persistente de publicación, protegido mediante GitHub Actions Secrets.
+- Windows: certificado de firma de código de una autoridad certificadora, protegido como PFX y contraseña.
+- Linux: firma verificable mediante una clave OpenPGP persistente o un mecanismo de firma de releases.
 
-La generación y custodia de estas claves requiere una operación segura fuera del repositorio y la configuración explícita de los secretos. No se debe subir ningún material privado al control de versiones. Hasta completar esta configuración, los artefactos no deben presentarse como firmados.
-
-## Plataforma y alcance inicial
-
-La primera matriz produce Windows x64, Android ARM64 y Linux x86_64. ARM64 Linux, otras arquitecturas Android y paquetes nativos específicos de cada distribución Linux podrán añadirse después.
+Las claves aún no se han generado ni configurado. Los artefactos iniciales no deben presentarse como firmados para producción. La firma se incorporará antes de una publicación estable.
