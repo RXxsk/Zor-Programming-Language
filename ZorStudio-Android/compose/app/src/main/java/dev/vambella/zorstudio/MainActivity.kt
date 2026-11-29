@@ -108,7 +108,7 @@ private fun ZorStudioApp() {
     var findMessage by rememberSaveable { mutableStateOf("") }
     var activePanel by rememberSaveable { mutableStateOf("output") }
     var panelVisible by rememberSaveable { mutableStateOf(true) }
-    var diagnostics by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var diagnostics by remember { mutableStateOf(listOf<String>()) }
 
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
