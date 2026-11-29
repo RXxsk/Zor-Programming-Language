@@ -7,6 +7,8 @@ import dev.vambella.zorstudio.model.*
 import dev.vambella.zorstudio.runtime.ZorPreviewRuntime
 import dev.vambella.zorstudio.git.GitRepositoryManager
 import dev.vambella.zorstudio.git.GitSnapshot
+import dev.vambella.zorstudio.git.GitCredentials
+import dev.vambella.zorstudio.git.SecureGitCredentials
 import java.io.File
 import dev.vambella.zorstudio.ZorSourceAnalyzer
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ import org.json.JSONObject
 class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("zor_studio_project_v3", 0)
     private val gitManager = GitRepositoryManager(File(app.filesDir, "zor-project"))
+    private val gitCredentialStore = SecureGitCredentials(app)
     private val _state = MutableStateFlow(loadState())
     val state: StateFlow<StudioUiState> = _state.asStateFlow()
     private val undo = ArrayDeque<String>()
@@ -110,12 +113,45 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
                 gitChanges = snapshot.changes.map { GitChange(it.path, it.status) },
                 gitHistory = snapshot.commits.map { GitCommit(it.id, it.shortMessage, it.author, it.timestamp) },
                 gitBranches = snapshot.branches,
+                gitRemoteBranches = snapshot.remoteBranches,
                 gitBusy = false
             )
         }
     }
 
     fun setGitRemoteUrl(value: String) = _state.update { it.copy(gitRemoteUrl = value) }
+    fun setGitUsername(value: String) = _state.update { it.copy(gitUsername = value) }
+    fun setGitToken(value: String) = _state.update { it.copy(gitToken = value) }
+    fun setGitNewBranchName(value: String) = _state.update { it.copy(gitNewBranchName = value) }
+
+    private fun currentGitCredentials(): GitCredentials? {
+        val current = _state.value
+        if (current.gitUsername.isNotBlank() && current.gitToken.isNotBlank()) {
+            return GitCredentials(current.gitUsername.trim(), current.gitToken)
+        }
+        return runCatching { gitCredentialStore.load() }.getOrNull()
+    }
+
+    fun saveGitCredentials() {
+        val current = _state.value
+        runCatching {
+            gitCredentialStore.save(GitCredentials(current.gitUsername.trim(), current.gitToken))
+        }.onSuccess {
+            _state.update { it.copy(gitToken = "", gitCredentialsSaved = true) }
+            appendTerminal("Credenciales Git guardadas cifradas con Android Keystore.")
+        }.onFailure {
+            appendTerminal("No se pudieron guardar las credenciales: " + (it.message ?: "error"), true)
+        }
+    }
+
+    fun clearGitCredentials() {
+        runCatching { gitCredentialStore.clear() }
+            .onSuccess {
+                _state.update { it.copy(gitUsername = "", gitToken = "", gitCredentialsSaved = false) }
+                appendTerminal("Credenciales Git eliminadas del almacenamiento seguro.")
+            }
+            .onFailure { appendTerminal("No se pudieron eliminar las credenciales: " + (it.message ?: "error"), true) }
+    }
     fun setGitCommitMessage(value: String) = _state.update { it.copy(gitCommitMessage = value) }
 
     fun refreshGit() {
@@ -132,7 +168,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         val url = _state.value.gitRemoteUrl
         viewModelScope.launch(Dispatchers.IO) {
             _state.update { it.copy(gitBusy = true) }
-            runCatching { gitManager.cloneRepository(url) }
+            runCatching { gitManager.cloneRepository(url, currentGitCredentials()) }
                 .onSuccess { snapshot ->
                     val imported = readProjectFromDisk()
                     val active = imported.firstOrNull { it.path.endsWith(".zor", true) } ?: imported.firstOrNull()
@@ -149,7 +185,16 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun configureGitRemote() = runGitAction("Remoto origin configurado") { gitManager.configureRemote(_state.value.gitRemoteUrl) }
-    fun fetchGit() = runGitAction("Fetch completado; se actualizaron las referencias remotas") { gitManager.fetch() }
+    fun fetchGit() = runGitAction("Fetch completado; se actualizaron las referencias remotas") { gitManager.fetch(currentGitCredentials()) }
+    fun pullGit() = pullGitAndRefreshProject()
+    fun pushGit() = runGitAction("Push completado: commits enviados al remoto") { gitManager.push(currentGitCredentials()) }
+    fun createGitBranch() {
+        val name = _state.value.gitNewBranchName.trim()
+        runGitAction("Rama creada y activada: $name") { gitManager.createBranch(name) }
+        _state.update { it.copy(gitNewBranchName = "") }
+    }
+    fun createGitTrackingBranch(name: String) = runGitAction("Rama remota vinculada: $name") { gitManager.createTrackingBranch(name) }
+    fun deleteGitBranch(name: String) = runGitAction("Rama eliminada: $name") { gitManager.deleteBranch(name) }
     fun stageAllGit() = runGitAction("Cambios preparados") { gitManager.stageAll() }
     fun stageGitFile(path: String) = runGitAction("Archivo preparado: $path") { gitManager.stage(path) }
     fun unstageGitFile(path: String) = runGitAction("Archivo retirado del staging: $path") { gitManager.unstage(path) }
@@ -188,6 +233,27 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { error ->
                     _state.update { state -> state.copy(gitBusy = false) }
                     appendTerminal("No se pudo cambiar de rama: " + (error.message ?: "error Git"), true)
+                }
+        }
+    }
+
+    fun pullGitAndRefreshProject() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(gitBusy = true) }
+            runCatching { gitManager.pull(currentGitCredentials()) }
+                .onSuccess { snapshot ->
+                    val imported = readProjectFromDisk()
+                    val active = imported.firstOrNull { it.path == _state.value.activePath }
+                        ?: imported.firstOrNull { it.path.endsWith(".zor", true) }
+                        ?: imported.firstOrNull()
+                    _state.update { it.copy(files = imported, activePath = active?.path ?: "", editorText = active?.content.orEmpty(), diagnostics = emptyList()) }
+                    persist()
+                    applyGitSnapshot(snapshot)
+                    appendTerminal("Pull completado por avance rápido.")
+                }
+                .onFailure {
+                    _state.update { state -> state.copy(gitBusy = false) }
+                    appendTerminal("Pull no aplicado: " + (it.message ?: "error Git"), true)
                 }
         }
     }
