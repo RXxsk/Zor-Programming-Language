@@ -140,7 +140,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { snapshot ->
                     val imported = readProjectFromDisk()
                     val active = imported.firstOrNull { it.path.endsWith(".zor", true) } ?: imported.firstOrNull()
-                    _state.update { it.copy(files = imported, activePath = active?.path ?: "", editorText = active?.content.orEmpty(), diagnostics = emptyList()) }
+                    _state.update { it.copy(files = imported, activePath = active?.path ?: "", editorText = active?.content.orEmpty(), diagnostics = emptyList(), gitRemoteUrl = url) }
                     persist()
                     applyGitSnapshot(snapshot)
                     appendTerminal("Repositorio clonado correctamente desde HTTPS.")
