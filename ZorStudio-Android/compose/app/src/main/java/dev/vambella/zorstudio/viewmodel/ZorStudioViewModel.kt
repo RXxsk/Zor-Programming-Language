@@ -430,7 +430,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         when {
             trimmed == "clear" -> _state.update { it.copy(terminal = emptyList()) }
             trimmed == "help" || trimmed == "ayuda" ->
-                appendTerminal("Comandos: ayuda, clear, pwd, ls, zorc --version, zorc analizar, zorc nuevo, zorc ejecutar, git status, git init, git fetch, git add ., git commit -m \"mensaje\", git log, git diff")
+                appendTerminal("Comandos: ayuda, clear, pwd, ls, zorc --version, zorc analizar, zorc nuevo, zorc ejecutar, git status, git init, git fetch, git pull, git push, git add ., git commit -m \"mensaje\", git branch, git checkout, git log, git diff")
             trimmed == "pwd" -> appendTerminal("/data/user/0/dev.vambella.zorstudio/files/zor-project")
             trimmed == "ls" -> _state.value.files.forEach { appendTerminal(it.path) }
             trimmed == "zorc --version" -> appendTerminal("Zor Android Analyzer v0.1 · zorc nativo aún no integrado")
@@ -441,6 +441,9 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             trimmed == "git status" -> refreshGit()
             trimmed == "git init" -> initializeGit()
             trimmed == "git fetch" -> fetchGit()
+            trimmed == "git pull" -> pullGitAndRefreshProject()
+            trimmed == "git push" -> pushGit()
+            trimmed == "git branch" -> { refreshGit(); _state.update { it.copy(activeSection = StudioSection.GIT) } }
             trimmed == "git add ." -> stageAllGit()
             trimmed == "git log" -> { refreshGit(); _state.update { it.copy(activeSection = StudioSection.GIT) } }
             trimmed == "git diff" -> showGitDiff(false)
@@ -450,6 +453,8 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
                 setGitCommitMessage(message)
                 commitGit()
             }
+            trimmed.startsWith("git branch -d ") -> deleteGitBranch(trimmed.removePrefix("git branch -d ").trim())
+            trimmed.startsWith("git branch ") -> { setGitNewBranchName(trimmed.removePrefix("git branch ").trim()); createGitBranch() }
             trimmed.startsWith("git checkout ") -> checkoutGitBranch(trimmed.removePrefix("git checkout ").trim())
             trimmed.startsWith("git clone ") -> {
                 setGitRemoteUrl(trimmed.removePrefix("git clone ").trim())
