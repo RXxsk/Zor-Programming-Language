@@ -61,9 +61,10 @@ class GitRepositoryManager(private val directory: File) {
         val parent = directory.parentFile ?: error("No se pudo resolver el directorio del proyecto.")
         parent.mkdirs()
         val staging = File(parent, directory.name + "-clone-staging")
-        val backup = File(parent, directory.name + "-previous")
-        check(!backup.exists()) {
-            "Existe una copia de seguridad anterior en \${backup.name}. Revísala antes de volver a clonar."
+        var backup = File(parent, "${directory.name}-previous-${System.currentTimeMillis()}")
+        var suffix = 1
+        while (backup.exists()) {
+            backup = File(parent, "${directory.name}-previous-${System.currentTimeMillis()}-${suffix++}")
         }
         staging.deleteRecursively()
         val clone = Git.cloneRepository().setURI(url).setDirectory(staging)
@@ -74,17 +75,35 @@ class GitRepositoryManager(private val directory: File) {
             staging.deleteRecursively()
             throw error
         }
+
+        // Keep the previous project as a recoverable backup; never delete user data here.
         if (directory.exists() && !directory.renameTo(backup)) {
             staging.deleteRecursively()
             error("No se pudo respaldar el proyecto actual; no se reemplazó.")
         }
         if (!staging.renameTo(directory)) {
-            if (backup.exists()) backup.renameTo(directory)
+            val restored = !backup.exists() || backup.renameTo(directory)
             staging.deleteRecursively()
-            error("No se pudo activar el repositorio clonado; se restauró el proyecto anterior.")
+            if (restored) {
+                error("No se pudo activar el repositorio clonado; se restauró el proyecto anterior.")
+            } else {
+                error("No se pudo activar el repositorio. El proyecto anterior permanece respaldado en ${backup.absolutePath}.")
+            }
         }
-        backup.deleteRecursively()
         return snapshot()
+    }
+
+    internal fun activateCloneForTest(staging: File, backup: File) {
+        check(staging.isDirectory) { "El repositorio clonado no está disponible." }
+        check(!backup.exists()) { "La copia de seguridad ya existe." }
+        if (directory.exists() && !directory.renameTo(backup)) {
+            error("No se pudo respaldar el proyecto actual; no se reemplazó.")
+        }
+        if (!staging.renameTo(directory)) {
+            val restored = !backup.exists() || backup.renameTo(directory)
+            if (restored) error("No se pudo activar el repositorio clonado; se restauró el proyecto anterior.")
+            error("No se pudo activar el repositorio; el proyecto anterior permanece respaldado.")
+        }
     }
 
     fun configureRemote(rawUrl: String): GitSnapshot {
@@ -303,7 +322,14 @@ class GitRepositoryManager(private val directory: File) {
     }
 
     private fun requireSafePath(path: String) {
-        require(path.isNotBlank() && !path.startsWith("/") && !path.split('/').any { it == ".." }) {
+        require(
+            path.isNotBlank() &&
+                !path.startsWith("/") &&
+                !path.contains('\\') &&
+                path.split('/').none { it.isBlank() || it == "." || it == ".." } &&
+                path != ".git" &&
+                !path.startsWith(".git/")
+        ) {
             "Ruta de archivo no válida."
         }
     }
