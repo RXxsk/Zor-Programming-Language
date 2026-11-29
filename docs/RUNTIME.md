@@ -1,59 +1,42 @@
 # Diseño del runtime de Zor
 
 ## 1. Propósito
+Implementar operaciones dinámicas de Zor con APIs seguras, permisos explícitos y sin accesos globales implícitos.
 
-El runtime implementa las operaciones dinámicas que el código generado necesita para preservar la semántica de Zor.
-
-## 2. Representación ZorVal
-
-El diseño contempla una enumeración o representación equivalente denominada `ZorVal`, con estas variantes conceptuales:
-
-- Entero
-- Decimal
-- Texto
-- Booleano
-- Lista
-- Mapa
-- Nulo
-
-La representación Rust concreta, las reglas de igualdad, el comportamiento de clonación y la política de mutabilidad deben fijarse en código y pruebas.
+## 2. ZorVal
+Representación conceptual: Entero, Decimal, Texto, Booleano, Lista, Mapa y Nulo. La representación Rust, clonación, mutabilidad y compartición deben definirse con pruebas; no deben introducir aliasing mutable no controlado.
 
 ## 3. Responsabilidades
-
-- Crear y representar valores Zor.
-- Ejecutar operaciones aritméticas, lógicas y de comparación.
-- Aplicar conversiones explícitas o implícitas permitidas por la especificación.
-- Proporcionar acceso seguro a listas y mapas.
+- Crear y representar valores.
+- Ejecutar operaciones y conversiones permitidas.
+- Acceder a colecciones con límites comprobados.
 - Exponer funciones incorporadas.
-- Traducir fallos del runtime a errores que el lenguaje pueda manejar.
+- Traducir fallos a errores del lenguaje.
+- Verificar capacidades antes de acceder a recursos.
+- Aplicar límites de tamaño, tiempo y concurrencia.
 
 ## 4. Memoria y Zero-GC
+Se prevé propiedad y préstamos de Rust y no un GC trazador obligatorio. La semántica de Zor debe comprobarse en el frontend: generar Rust no hace seguro automáticamente al modelo dinámico.
 
-El diseño utiliza el sistema de propiedad y préstamos de Rust como base de gestión de memoria y no contempla un recolector de basura trazador propio.
+Deben definirse movimientos/clonación, estado compartido, sincronización, ciclos, liberación determinista y fallos de asignación. Zero-GC no significa ausencia de fugas lógicas. Véase [MODELO_MEMORIA.md](MODELO_MEMORIA.md).
 
-Esto no elimina la necesidad de definir:
-- Cuándo se clonan valores.
-- Cómo se comparte estado entre tareas o hilos.
-- Qué datos requieren sincronización.
-- Cómo se representan referencias y ciclos, si se permiten.
-- Qué garantías ofrece la API del runtime.
+## 5. Capacidades
+Denegación por defecto. APIs de sistema reciben handles/contextos de capacidad explícitos. Capacidades candidatas: `camara.capturar`, `microfono.capturar`, `pantalla.mostrar`, `archivos.leer`, `archivos.escribir` y `red.conectar`. El permiso declarado es una solicitud; broker/SO/usuario determina su concesión.
 
-La implementación debe evitar prometer semántica de memoria segura hasta que las reglas y pruebas la respalden.
+## 6. Zor Shield
+Para módulos no confiables o con distintos niveles de confianza, usar procesos separados, sandbox del SO y límites de recursos. IPC debe ser tipado, validado, autenticado localmente y limitado. La separación dentro de un solo proceso no es aislamiento fuerte. Véase [ZOR_SHIELD.md](ZOR_SHIELD.md).
 
-## 5. Biblioteca estándar prevista
-
-Capacidades mencionadas para el ecosistema:
-
-| Área | API o capacidad |
+## 7. Biblioteca estándar
+| Área | Capacidad |
 |---|---|
-| Tiempo | `tiempo_actual` y temporizadores |
-| Colecciones | `longitud`, `rango`, listas y mapas |
-| Archivos | Lectura y escritura del sistema de archivos |
-| HTTP | Solicitudes GET y POST |
-| Concurrencia | Primitivas asociadas a `en paralelo` y `hilo` |
+| Tiempo | `tiempo_actual`, temporizadores |
+| Colecciones | `longitud`, `rango`, listas/mapas |
+| Archivos | Capacidades y rutas delimitadas |
+| HTTP | TLS, timeout y límites |
+| Concurrencia | `en paralelo`, `hilo` con reglas seguras |
 
-Las firmas, errores, límites y comportamiento asíncrono deben documentarse antes de estabilizar la API pública.
+## 8. Criptografía y secretos
+Usar bibliotecas mantenidas, protocolos estándar, aleatoriedad del sistema y TLS con validación de certificados. No inventar criptografía ni registrar secretos. Usar almacenes de claves del sistema cuando proceda.
 
-## 6. Pruebas
-
-Cada tipo de valor y operación debe contar con pruebas unitarias. Las funciones de sistema requieren pruebas de integración aisladas, incluyendo errores, permisos, timeouts y diferencias entre plataformas.
+## 9. Pruebas
+Pruebas unitarias de valores; integración de APIs con errores, permisos, timeouts y límites; pruebas negativas de acceso; fuzzing del broker, IPC y deserialización.
