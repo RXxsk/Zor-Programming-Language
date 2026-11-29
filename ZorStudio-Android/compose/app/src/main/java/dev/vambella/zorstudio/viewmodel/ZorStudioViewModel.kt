@@ -461,7 +461,8 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             trimmed.startsWith("git checkout ") -> checkoutGitBranch(trimmed.removePrefix("git checkout ").trim())
             trimmed.startsWith("git clone ") -> {
                 setGitRemoteUrl(trimmed.removePrefix("git clone ").trim())
-                cloneGitRepository()
+                _state.update { it.copy(activeSection = StudioSection.GIT) }
+                appendTerminal("Revisa la URL en Git y confirma el reemplazo del proyecto antes de clonar.")
             }
             else -> appendTerminal("Comando no reconocido o no compatible. Escribe ayuda.", true)
         }
