@@ -109,7 +109,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         updateWithoutHistory(value)
     }
     private fun updateWithoutHistory(value: String) {
-        _state.update { s -> s.copy(editorText = value, files = s.files.map { if (it.path == s.activePath) it.copy(content = value) else it }) }
+        _state.update { s -> s.copy(editorText = value, diagnostics = emptyList(), files = s.files.map { if (it.path == s.activePath) it.copy(content = value) else it }) }
         persist()
     }
 
