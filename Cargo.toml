@@ -1,0 +1,43 @@
+[package]
+name = "zorc"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Compilador de Zor, lenguaje de programación de alto nivel con sintaxis en español latino"
+license = "MIT"
+repository = "https://github.com/RXxsk/Zor-Programming-Language"
+homepage = "https://github.com/RXxsk/Zor-Programming-Language"
+authors = ["A. Vambella Dev"]
+keywords = ["compiler", "programming-language", "zor"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = [".github/*"]
+
+[[bin]]
+name = "zorc"
+path = "src/main.rs"
+
+[lib]
+name = "zorc"
+path = "src/lib.rs"
+
+# Etapa 0: sin dependencias externas. Mantener la cadena de suministro
+# mínima hasta que la Etapa 6 defina el gestor de paquetes, lockfile,
+# hashes y procedencia. No añadir dependencias sin revisarlas.
+[dependencies]
+
+[dev-dependencies]
+
+[profile.release]
+debug = false
+lto = true
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"
+nursery = "allow"
+cargo = "allow"
