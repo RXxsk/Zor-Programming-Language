@@ -216,13 +216,13 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 .glassSurface(state.darkTheme, 12)
                 .padding(10.dp)
         ) {
-            Text("Diagnósticos · Zor v0.1", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("Análisis · Zor v0.1", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             state.diagnostics.forEach { diagnostic ->
                 Text(
                     diagnostic,
                     modifier = Modifier.padding(top = 5.dp),
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.error,
+                    color = if (diagnostic.startsWith("OK:")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     fontFamily = FontFamily.Monospace
                 )
             }
