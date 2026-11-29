@@ -26,7 +26,9 @@ pub fn validate_indentation(source: &str) -> Vec<Diagnostic> {
                     end: Position { line: line_index + 1, column: width + 2 },
                 },
             });
-        } else if width % 4 != 0 {
+        } else if width & 3 != 0 {
+            // Cuatro es una potencia de dos; la máscara evita depender de
+            // usize::is_multiple_of, que requiere una versión más reciente de Rust.
             diagnostics.push(Diagnostic {
                 kind: DiagnosticKind::Indentation,
                 message: format!("La indentación tiene {width} espacios; debe ser múltiplo de cuatro."),
