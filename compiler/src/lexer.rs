@@ -232,7 +232,7 @@ mod tests {
     fn accepts_empty_source_and_trailing_newline() {
         assert!(lex("").unwrap().is_empty());
         let tokens = lex(concat!("mostrar 1", "\n")).unwrap();
-        assert_eq!(tokens.iter().filter(|token| matches!(token.kind, TokenKind::Newline)).count(), 1);
+        assert_eq!(tokens.iter().filter(|token| matches!(&token.kind, TokenKind::Newline)).count(), 1);
     }
 
 }
