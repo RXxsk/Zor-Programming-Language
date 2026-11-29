@@ -23,14 +23,13 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
           accept-android-sdk-licenses: true
-      - name: Install Rust toolchain for shared validation tests
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+      - uses: dtolnay/rust-toolchain@stable
       - name: Run platform-independent Zor validation tests
         working-directory: ZorStudio-Android
         run: |
@@ -54,7 +53,7 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
 
           mkdir -p dist
-          cp "$APK" dist/Zor-Studio-Android-arm64-debug.apk
+          cp "$APK" dist/Zor-Studio-Android-universal-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: zor-studio-android
