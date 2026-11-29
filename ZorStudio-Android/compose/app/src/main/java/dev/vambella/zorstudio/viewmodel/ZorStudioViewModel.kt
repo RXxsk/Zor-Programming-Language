@@ -116,7 +116,8 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     fun analyze() {
         val result = ZorSourceAnalyzer.analyze(_state.value.editorText)
         val issues = result.diagnostics.map { it.toString() }
-        _state.update { it.copy(diagnostics = issues) }
+        val panelMessages = if (result.successful) listOf("OK: Análisis correcto · " + result.symbolCount + " símbolo(s).") else issues
+        _state.update { it.copy(diagnostics = panelMessages) }
         val summary = if (result.successful) {
             "Análisis Zor v0.1 correcto: " + result.symbolCount + " símbolo(s). No ejecuta ni genera código nativo."
         } else {
