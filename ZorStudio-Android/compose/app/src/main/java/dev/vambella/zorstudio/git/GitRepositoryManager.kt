@@ -127,15 +127,23 @@ class GitRepositoryManager(private val directory: File) {
             check(git.status().call().isClean) {
                 "No se puede hacer Pull con cambios locales. Prepara y confirma o guarda tus cambios."
             }
-            check(git.repository.config.getString("remote", "origin", "url") != null) {
-                "No hay un remoto origin configurado."
+            val branchConfig = git.repository.config.getConfig("branch", branch)
+            val remote = branchConfig.getString("remote") ?: "origin"
+            val mergeRef = branchConfig.getString("merge") ?: "refs/heads/$branch"
+            require(mergeRef.startsWith("refs/heads/") && mergeRef.removePrefix("refs/heads/").isNotBlank()) {
+                "La rama no tiene una referencia remota válida configurada."
             }
-            check(git.repository.findRef("refs/remotes/origin/$branch") != null) {
-                "No existe origin/$branch. Ejecuta Fetch y revisa las ramas remotas."
+            check(remote != ".") { "Pull desde una rama local no está disponible en esta versión." }
+            val remoteBranch = mergeRef.removePrefix("refs/heads/")
+            check(git.repository.config.getString("remote", remote, "url") != null) {
+                "No está configurado el remoto '$remote'."
+            }
+            check(git.repository.findRef("refs/remotes/$remote/$remoteBranch") != null) {
+                "No existe $remote/$remoteBranch. Ejecuta Fetch y revisa las ramas remotas."
             }
             val pull = git.pull()
-                .setRemote("origin")
-                .setRemoteBranchName(branch)
+                .setRemote(remote)
+                .setRemoteBranchName(remoteBranch)
                 .setFastForward(MergeCommand.FastForwardMode.FF_ONLY)
             credentials?.let { pull.setCredentialsProvider(credentialsProvider(it)) }
             val result = pull.call()
@@ -167,6 +175,12 @@ class GitRepositoryManager(private val directory: File) {
             check(rejected.isEmpty()) {
                 "Push rechazado por el remoto. Puede haber commits nuevos; ejecuta Fetch/Pull y revisa el historial."
             }
+            // A successful push publishes the current branch and records its upstream,
+            // so subsequent Pull operations target the same remote branch.
+            val config = git.repository.config
+            config.setString("branch", branch, "remote", "origin")
+            config.setString("branch", branch, "merge", "refs/heads/$branch")
+            config.save()
         }
         return snapshot()
     }
