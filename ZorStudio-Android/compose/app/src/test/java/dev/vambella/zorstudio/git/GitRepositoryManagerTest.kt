@@ -12,6 +12,50 @@ class GitRepositoryManagerTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun pushConfiguresUpstreamAndPullUsesTheTrackedRemoteBranch() {
+        val remote = temporaryFolder.newFolder("upstream-remote.git")
+        org.eclipse.jgit.api.Git.init().setBare(true).setDirectory(remote).call().use { }
+
+        val project = temporaryFolder.newFolder("upstream-project")
+        val manager = GitRepositoryManager(project)
+        val initialized = manager.initialize()
+        val branch = initialized.branch
+
+        org.eclipse.jgit.api.Git.open(project).use { git ->
+            git.repository.config.setString("remote", "origin", "url", remote.absolutePath)
+            git.repository.config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*")
+            git.repository.config.save()
+        }
+
+        project.resolve("principal.zor").writeText("mostrar \"base\"\n")
+        manager.stageAll()
+        manager.commit("commit inicial")
+        manager.push()
+
+        org.eclipse.jgit.api.Git.open(project).use { git ->
+            assertEquals("origin", git.repository.config.getString("branch", branch, "remote"))
+            assertEquals("refs/heads/$branch", git.repository.config.getString("branch", branch, "merge"))
+        }
+
+        val collaborator = temporaryFolder.newFolder("upstream-collaborator")
+        org.eclipse.jgit.api.Git.cloneRepository()
+            .setURI(remote.absolutePath)
+            .setDirectory(collaborator)
+            .call().use { git ->
+                collaborator.resolve("remoto.txt").writeText("cambio remoto\n")
+                git.add().addFilepattern("remoto.txt").call()
+                val identity = org.eclipse.jgit.lib.PersonIdent("Colaborador", "colaborador@localhost")
+                git.commit().setMessage("commit remoto").setAuthor(identity).setCommitter(identity).call()
+                git.push().call()
+            }
+
+        val pulled = manager.pull()
+
+        assertTrue(pulled.changes.isEmpty())
+        assertEquals("cambio remoto\n", project.resolve("remoto.txt").readText())
+    }
+
+    @Test
     fun initializeStageAndCommitCreatesRealHistory() {
         val project = temporaryFolder.newFolder("project")
         val manager = GitRepositoryManager(project)
