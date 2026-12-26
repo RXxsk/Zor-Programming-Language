@@ -3,6 +3,42 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.3.0 (Etapa 3, runtime)
+
+### Añadido
+
+- Runtime intérprete como biblioteca (`zorc::runtime::ejecutar` y
+  variantes con manifiesto y opciones): `ZorVal` con política
+  Move/Clone, operaciones con límites (desbordamiento y división
+  entre cero como errores tipados, índice/clave comprobados),
+  variables, ámbitos, tareas y control de flujo, `intentar` /
+  `si falla` en ejecución, `en paralelo` / `hilo` con unión
+  implícita y propagación de errores, y APIs con capacidades
+  explícitas (`mostrar` / `pedir` de consola con E/S inyectable,
+  `longitud`, `rango` y `tiempo_actual` solo con `tiempo.consultar`
+  declarada y concedida). Límites de llamadas y de pasos con error
+  tipado no capturable.
+- Pruebas de conformidad en ejecución: los 9 ejemplos producen la
+  salida esperada con E/S inyectada y los 14 casos negativos siguen
+  fallando en el frontend, además de pruebas unitarias e integración
+  del runtime (81 en total).
+- `docs/ETAPA_3.md` con el resumen de la etapa, decisiones y
+  limitaciones conocidas del runtime.
+- Checkboxes de la Etapa 3 marcados en `docs/PLAN_DESARROLLO.md`.
+
+### Cambiado
+
+- La implementación `zorc` sube de 0.2.0 a 0.3.0 por el runtime
+  implementado. La especificación sigue en 3.0.0, sin cambios
+  incompatibles.
+
+### Notas
+
+- Ejecutar desde la biblioteca es interpretar en proceso: no hay
+  backend, CLI de compilación ni Zor Shield (Etapas 4 y 5), ni
+  aislamiento fuerte. `nuevo`, `compilar` y `ejecutar` siguen sin
+  implementar hasta la Etapa 4.
+
 ## [Sin publicar] — 0.2.0 (Etapa 2, frontend seguro)
 
 ### Añadido

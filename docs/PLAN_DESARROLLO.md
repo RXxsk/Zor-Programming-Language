@@ -29,11 +29,11 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Pruebas positivas y negativas.
 
 ## Etapa 3 — Runtime
-- [ ] ZorVal y política Move/Clone.
-- [ ] Operaciones y conversiones con límites.
-- [ ] Variables, ámbitos, tareas y control de flujo.
-- [ ] APIs con capacidades explícitas.
-- [ ] Errores tipados y pruebas de memoria/recursos/concurrencia.
+- [x] ZorVal y política Move/Clone.
+- [x] Operaciones y conversiones con límites.
+- [x] Variables, ámbitos, tareas y control de flujo.
+- [x] APIs con capacidades explícitas.
+- [x] Errores tipados y pruebas de memoria/recursos/concurrencia.
 
 ## Etapa 4 — Backend y CLI
 - [ ] Generación de Rust seguro.

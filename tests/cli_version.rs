@@ -15,7 +15,7 @@ fn version_muestra_implementacion_y_especificacion() {
     let salida = zorc().arg("--version").output().expect("ejecutar zorc");
     assert!(salida.status.success());
     let texto = String::from_utf8_lossy(&salida.stdout);
-    assert!(texto.contains("zorc 0.2.0"), "{texto}");
+    assert!(texto.contains("zorc 0.3.0"), "{texto}");
     assert!(texto.contains("3.0.0"), "{texto}");
 }
 

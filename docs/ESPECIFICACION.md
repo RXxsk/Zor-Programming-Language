@@ -8,10 +8,12 @@
 lenguaje; no afirma que exista un compilador, un runtime o Zor Shield
 implementados. Siguiendo los principios de precisión del proyecto:
 **Diseñado** no es **Implementado**, **Probado** ni **Auditado**. Desde
-la Etapa 2, la implementación `zorc` 0.2.0 reconoce esta gramática con
-su frontend seguro (lexer, parser, análisis semántico y de tipos,
-propiedad/préstamos y capacidades); analizar un programa no lo compila
-ni lo ejecuta, eso corresponde a las Etapas 3 y 4.
+la Etapa 2, la implementación `zorc` reconoce esta gramática con su
+frontend seguro (lexer, parser, análisis semántico y de tipos,
+propiedad/préstamos y capacidades), y desde la Etapa 3 (`zorc`
+0.3.0) también la ejecuta con su runtime intérprete como biblioteca.
+Compilar a ejecutables y la CLI corresponden a la Etapa 4, y el
+aislamiento fuerte de Zor Shield a la Etapa 5.
 
 Las decisiones que la documentación fundacional dejaba abiertas se
 resuelven aquí con valores por defecto coherentes con esa documentación
@@ -761,8 +763,10 @@ señaladas para revisión del autor:
 - Desde la Etapa 2, estos casos se ejecutan contra el frontend real:
   los ejemplos positivos deben pasar el análisis completo sin errores
   y cada caso negativo debe ser rechazado con su categoría esperada.
-  Analizar no es compilar ni ejecutar; eso corresponde a las Etapas 3
-  y 4.
+  Desde la Etapa 3, los ejemplos positivos además se ejecutan contra
+  el runtime con entrada/salida inyectada y deben producir la salida
+  esperada; los casos negativos siguen fallando en el frontend antes
+  de ejecutar nada. Compilar a ejecutables corresponde a la Etapa 4.
 - Un cambio incompatible con esta especificación exige registrarlo en
   el historial de cambios y reflejarlo en gramática, ejemplos,
   documentación y pruebas, como ya pedía la versión inicial.

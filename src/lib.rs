@@ -1,12 +1,11 @@
 //! Zor: biblioteca del compilador `zorc`.
 //!
-//! Etapa 2: frontend seguro implementado —lexer, parser, AST,
-//! diagnósticos, análisis semántico y de tipos, comprobador de
-//! propiedad/préstamos y comprobador de capacidades— según la
-//! especificación formal de la Etapa 1 (`docs/ESPECIFICACION.md`).
-//! Todavía no hay runtime (Etapa 3), backend ni CLI de compilación
-//! (Etapa 4) ni Zor Shield (Etapa 5): analizar un programa no lo compila
-//! ni lo ejecuta.
+//! Etapa 3: frontend seguro (Etapa 2) y runtime intérprete
+//! implementados según la especificación formal de la Etapa 1
+//! (`docs/ESPECIFICACION.md`). La API de ejecución vive en
+//! [`runtime`] (`zorc::runtime::ejecutar`). Todavía no hay backend ni
+//! CLI de compilación (Etapa 4) ni Zor Shield (Etapa 5): ejecutar es
+//! interpretar en proceso, sin aislamiento fuerte.
 //!
 //! Principio de precisión del README: no presentar una característica
 //! como implementada, probada o auditada sin evidencia en el repositorio.
@@ -27,7 +26,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.2.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.3.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -88,8 +87,8 @@ Uso:
     zorc compilar <archivo.zor>
     zorc ejecutar <archivo.zor>
 
-Etapa actual: 2 (frontend seguro: lexer, parser, análisis semántico,
-propiedad/préstamos y capacidades, como biblioteca). Los comandos
+Etapa actual: 3 (frontend seguro y runtime intérprete, como
+biblioteca). Los comandos
 nuevo, compilar y ejecutar todavía no están implementados; véase
 docs/PLAN_DESARROLLO.md."
 }
@@ -109,9 +108,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.2.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.3.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.2.0"));
+        assert!(version().contains("zorc 0.3.0"));
         assert!(version().contains("3.0.0"));
     }
 
