@@ -1,0 +1,12 @@
+# Errores tipados con intentar y si falla (Etapa 1)
+definir numeros = [10, 20, 30]
+intentar
+    mostrar numeros[5]
+si falla error
+    mostrar "No se pudo: " + error.mensaje
+
+intentar
+    definir resultado = 10 / 0
+    mostrar resultado
+si falla error
+    mostrar error.categoria

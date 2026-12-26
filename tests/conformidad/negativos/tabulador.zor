@@ -1,0 +1,3 @@
+# error-esperado: indentacion
+si verdadero
+	mostrar "Hola"

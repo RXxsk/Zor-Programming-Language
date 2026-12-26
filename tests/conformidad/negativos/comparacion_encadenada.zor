@@ -1,0 +1,6 @@
+# error-esperado: sintaxis
+definir a = 1
+definir b = 2
+definir c = 3
+si a menor que b menor que c
+    mostrar "no"

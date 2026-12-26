@@ -3,6 +3,34 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — Etapa 1 (especificación formal)
+
+### Añadido
+
+- Especificación formal completa en `docs/ESPECIFICACION.md` (línea
+  base 3.0.0): gramática léxica y sintáctica en EBNF, comentarios,
+  cadenas y escapes, identificadores, mutabilidad, ámbitos, tipos,
+  propiedad, movimientos, préstamos y duración, precedencia y
+  asociatividad, errores tipados, concurrencia sin data races,
+  manifiesto de capacidades con denegación por defecto y límites de
+  confianza con módulos aislados.
+- Ocho ejemplos nuevos en `ejemplos/` (variables y tipos, control de
+  flujo, tareas, colecciones, errores, préstamos, concurrencia y
+  entrada/salida) y catorce casos negativos de conformidad en
+  `tests/conformidad/`, catalogados en su `README.md`, con prueba Rust
+  del catálogo y de los invariantes comprobables sin parser.
+- `docs/ETAPA_1.md` con el resumen de la etapa, las decisiones de
+  diseño adoptadas y lo que no está implementado.
+- Checkboxes de la Etapa 1 marcados en `docs/PLAN_DESARROLLO.md`.
+
+### Notas
+
+- Es especificación, no implementación: no hay lexer, parser, runtime
+  ni Zor Shield. La implementación `zorc` sigue en 0.1.0 y la
+  especificación en 3.0.0, sin cambio de versión en esta etapa.
+- Las decisiones de diseño adoptadas por defecto están listadas en la
+  sección 14 de la especificación, reversibles antes de la Etapa 2.
+
 ## [Sin publicar] — 0.1.0 (Etapa 0)
 
 ### Añadido

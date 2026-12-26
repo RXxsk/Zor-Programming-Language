@@ -1,0 +1,6 @@
+# error-esperado: propiedad
+definir mutable saludo = "Hola"
+definir uno = prestar mutable saludo
+definir dos = prestar mutable saludo
+mostrar uno
+mostrar dos

@@ -1,0 +1,2 @@
+# error-esperado: tipos
+definir texto = "edad: " + 30

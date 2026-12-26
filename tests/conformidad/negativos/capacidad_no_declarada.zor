@@ -1,0 +1,4 @@
+# error-esperado: capacidades
+# Sin manifiesto: tiempo.consultar no esta declarada
+definir ahora = tiempo_actual()
+mostrar ahora

@@ -1,0 +1,12 @@
+# Listas y mapas (Etapa 1)
+definir mutable frutas = ["manzana", "pera"]
+frutas[1] = "uva"
+mostrar frutas[0]
+mostrar longitud(frutas)
+
+definir persona = {"nombre": "Ana", "ciudad": "León"}
+mostrar persona["nombre"]
+
+definir numeros = rango(0, 3)
+por cada numero en numeros
+    mostrar numero

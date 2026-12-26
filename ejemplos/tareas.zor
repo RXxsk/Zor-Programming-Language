@@ -1,0 +1,11 @@
+# Tareas, parámetros y retorno (Etapa 1)
+tarea saludar(nombre: Texto) -> Texto
+    devolver "Hola, " + nombre
+
+tarea contar_letras(prestar texto: Texto) -> Entero
+    devolver longitud(texto)
+
+definir mensaje = saludar("Zor")
+mostrar mensaje
+mostrar contar_letras(prestar mensaje)
+mostrar mensaje

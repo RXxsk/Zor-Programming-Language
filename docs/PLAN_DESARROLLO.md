@@ -10,15 +10,15 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Estructura Cargo, versiones, formato, lint y CI.
 
 ## Etapa 1 — Especificación formal
-- [ ] Gramática léxica y sintáctica.
-- [ ] Comentarios, cadenas, escapes e identificadores.
-- [ ] Mutabilidad, ámbitos y tipos.
-- [ ] Propiedad, movimientos, préstamos y duración de referencias.
-- [ ] Precedencia y asociatividad.
-- [ ] Errores y concurrencia sin data races.
-- [ ] Manifiesto de capacidades y denegación por defecto.
-- [ ] Límites de confianza y módulos que requieren procesos aislados.
-- [ ] Ejemplos y pruebas de conformidad.
+- [x] Gramática léxica y sintáctica.
+- [x] Comentarios, cadenas, escapes e identificadores.
+- [x] Mutabilidad, ámbitos y tipos.
+- [x] Propiedad, movimientos, préstamos y duración de referencias.
+- [x] Precedencia y asociatividad.
+- [x] Errores y concurrencia sin data races.
+- [x] Manifiesto de capacidades y denegación por defecto.
+- [x] Límites de confianza y módulos que requieren procesos aislados.
+- [x] Ejemplos y pruebas de conformidad.
 
 ## Etapa 2 — Frontend seguro
 - [ ] Lexer, indentación, parser y AST.
