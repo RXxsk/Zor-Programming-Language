@@ -1,1 +1,7 @@
 msrv = "1.75"
+# Etapa 7: unwrap/expect/panic prohibidos en producción
+# (Cargo.toml [lints.clippy]); en pruebas son el mecanismo normal
+# de aserción y se permiten.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

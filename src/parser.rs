@@ -15,6 +15,18 @@ use crate::ast::{
 };
 use crate::lexer::{tokenizar, ClaseToken, Token};
 
+/// Profundidad máxima de anidamiento (bloques y expresiones) y de
+/// cadena de operadores que acepta el parser (Etapa 7).
+///
+/// Sin este límite, una entrada hostil con decenas de miles de
+/// paréntesis, operadores unarios, bloques indentados o una cadena
+/// `1 + 1 + ...` muy larga desbordaba la pila del proceso (abort)
+/// en el descenso recursivo o al recorrer/soltar un AST demasiado
+/// profundo. Superarlo es un diagnóstico `sintaxis` normal, nunca un
+/// cuelgue ni un aborto. Es un límite de implementación, no de la
+/// gramática: los programas ordinarios están muy por debajo.
+pub const LIMITE_PROFUNDIDAD: usize = 200;
+
 /// Contexto sintáctico para las reglas que la EBNF no expresa.
 #[derive(Clone, Copy)]
 struct Contexto {
@@ -31,13 +43,18 @@ struct Contexto {
 #[allow(clippy::missing_errors_doc)]
 pub fn analizar_sintaxis(fuente: &str) -> Result<Programa, Vec<Diagnostico>> {
     let tokens = tokenizar(fuente)?;
-    let mut parser = Parser { tokens, indice: 0 };
+    let mut parser = Parser {
+        tokens,
+        indice: 0,
+        profundidad: 0,
+    };
     parser.programa()
 }
 
 struct Parser {
     tokens: Vec<Token>,
     indice: usize,
+    profundidad: usize,
 }
 
 type Resultado<T> = Result<T, Vec<Diagnostico>>;
@@ -69,6 +86,35 @@ impl Parser {
             mensaje,
             self.actual().posicion,
         )])
+    }
+
+    /// Entra en un nivel de anidamiento; falla cerrado si se supera
+    /// [`LIMITE_PROFUNDIDAD`]. Cada `entrar` exitoso exige su `salir`.
+    fn entrar(&mut self) -> Resultado<()> {
+        if self.profundidad >= LIMITE_PROFUNDIDAD {
+            return self.error(format!(
+                "anidamiento demasiado profundo: el límite de implementación es {LIMITE_PROFUNDIDAD} niveles de bloques o expresiones"
+            ));
+        }
+        self.profundidad += 1;
+        Ok(())
+    }
+
+    /// Las cadenas de operadores del mismo nivel se construyen en un
+    /// bucle, pero el AST resultante es profundo hacia la izquierda:
+    /// sin tope, recorrerlo o soltarlo desborda la pila (Etapa 7).
+    fn comprobar_cadena(&self, eslabones: usize) -> Resultado<()> {
+        if eslabones > LIMITE_PROFUNDIDAD {
+            self.error(format!(
+                "expresión demasiado larga: el límite de implementación es {LIMITE_PROFUNDIDAD} operadores encadenados del mismo nivel; divide el cálculo en pasos con «definir»"
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn salir(&mut self) {
+        self.profundidad = self.profundidad.saturating_sub(1);
     }
 
     fn esperar_palabra(&mut self, palabra: &str) -> Resultado<Posicion> {
@@ -212,6 +258,13 @@ impl Parser {
     /// Bloque indentado: `Indentacion`, una o más instrucciones,
     /// `Desindentacion`.
     fn bloque(&mut self, contexto: Contexto) -> Resultado<Vec<Instruccion>> {
+        self.entrar()?;
+        let resultado = self.bloque_interno(contexto);
+        self.salir();
+        resultado
+    }
+
+    fn bloque_interno(&mut self, contexto: Contexto) -> Resultado<Vec<Instruccion>> {
         if !matches!(self.actual().clase, ClaseToken::Indentacion) {
             return self.error("se esperaba un bloque indentado con cuatro espacios".to_string());
         }
@@ -443,12 +496,18 @@ impl Parser {
     }
 
     fn expresion(&mut self) -> Resultado<Expresion> {
-        self.expresion_o()
+        self.entrar()?;
+        let resultado = self.expresion_o();
+        self.salir();
+        resultado
     }
 
     fn expresion_o(&mut self) -> Resultado<Expresion> {
         let mut izquierdo = self.expresion_y()?;
+        let mut eslabones = 0;
         while self.es_palabra("o") {
+            eslabones += 1;
+            self.comprobar_cadena(eslabones)?;
             let posicion = self.avanzar().posicion;
             let derecho = self.expresion_y()?;
             izquierdo = Expresion {
@@ -465,7 +524,10 @@ impl Parser {
 
     fn expresion_y(&mut self) -> Resultado<Expresion> {
         let mut izquierdo = self.expresion_comparacion()?;
+        let mut eslabones = 0;
         while self.es_palabra("y") {
+            eslabones += 1;
+            self.comprobar_cadena(eslabones)?;
             let posicion = self.avanzar().posicion;
             let derecho = self.expresion_comparacion()?;
             izquierdo = Expresion {
@@ -519,7 +581,10 @@ impl Parser {
 
     fn expresion_suma(&mut self) -> Resultado<Expresion> {
         let mut izquierdo = self.expresion_producto()?;
+        let mut eslabones = 0;
         loop {
+            eslabones += 1;
+            self.comprobar_cadena(eslabones)?;
             let operador = if self.es_simbolo("+") {
                 OperadorBinario::Suma
             } else if self.es_simbolo("-") {
@@ -543,7 +608,10 @@ impl Parser {
 
     fn expresion_producto(&mut self) -> Resultado<Expresion> {
         let mut izquierdo = self.expresion_unaria()?;
+        let mut eslabones = 0;
         loop {
+            eslabones += 1;
+            self.comprobar_cadena(eslabones)?;
             let operador = if self.es_simbolo("*") {
                 OperadorBinario::Producto
             } else if self.es_simbolo("/") {
@@ -568,6 +636,13 @@ impl Parser {
     }
 
     fn expresion_unaria(&mut self) -> Resultado<Expresion> {
+        self.entrar()?;
+        let resultado = self.expresion_unaria_interna();
+        self.salir();
+        resultado
+    }
+
+    fn expresion_unaria_interna(&mut self) -> Resultado<Expresion> {
         if self.es_simbolo("-") || self.es_palabra("no") {
             let token = self.avanzar();
             let operador = if matches!(token.clase, ClaseToken::Simbolo("-")) {
@@ -589,7 +664,10 @@ impl Parser {
 
     fn expresion_postfija(&mut self) -> Resultado<Expresion> {
         let mut expresion = self.expresion_primaria()?;
+        let mut eslabones = 0;
         loop {
+            eslabones += 1;
+            self.comprobar_cadena(eslabones)?;
             if self.es_simbolo("[") {
                 let posicion = self.avanzar().posicion;
                 let indice = self.expresion()?;

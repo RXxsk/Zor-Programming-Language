@@ -74,12 +74,15 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Auditoría de dependencias.
 
 ## Etapa 7 — Calidad y auditoría
-- [ ] Fuzzing de lexer, parser, runtime, deserialización e IPC.
-- [ ] Pruebas de regresión.
-- [ ] Análisis estático y revisión de dependencias.
+- [x] Fuzzing de lexer, parser, runtime, deserialización e IPC.
+- [x] Pruebas de regresión.
+- [x] Análisis estático y revisión de dependencias.
 - [ ] Auditoría externa antes de recomendar Zor para sistemas sensibles.
-- [ ] Publicar alcance, resultados y limitaciones.
-- [ ] Política de reporte y respuesta a vulnerabilidades.
+  (Sin realizar: la Etapa 7 hizo auditoría interna y preparó el
+  paquete para un tercero en docs/AUDITORIA.md; Zor no se recomienda
+  para sistemas sensibles hasta completarla. Véase docs/ETAPA_7.md.)
+- [x] Publicar alcance, resultados y limitaciones.
+- [x] Política de reporte y respuesta a vulnerabilidades.
 
 ## Etapa 8 — Zor Studio
 - [ ] Editor, abrir/guardar, consola e integración CLI.

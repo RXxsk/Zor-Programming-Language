@@ -1,4 +1,4 @@
-//! Punto de entrada de la CLI `zorc` (Etapa 6).
+//! Punto de entrada de la CLI `zorc` (Etapas 4–7).
 //!
 //! Comandos: `nuevo`, `compilar`, `ejecutar`, `paquetes`, `sbom`,
 //! `--version` y `--help`. `compilar` analiza con el frontend, genera Rust seguro
@@ -26,7 +26,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -48,6 +48,33 @@ const CAPACIDADES_CONOCIDAS: [&str; 8] = [
     "tiempo.consultar",
     "proceso.crear",
 ];
+
+/// Límites de lectura de la CLI (Etapa 7): una entrada hostil no
+/// debe agotar la memoria antes de llegar al análisis.
+const LIMITE_BYTES_FUENTE: u64 = 4 * 1024 * 1024;
+const LIMITE_BYTES_MANIFIESTO: u64 = 1024 * 1024;
+const LIMITE_BYTES_BLOQUEO: u64 = 1024 * 1024;
+
+/// Lee un archivo de texto UTF-8 con tope de tamaño: se lee como
+/// máximo `limite + 1` bytes y superar el tope es un error claro,
+/// sin cargar el archivo entero en memoria.
+fn leer_texto_limitado(ruta: &Path, limite: u64) -> Result<String, String> {
+    let archivo = fs::File::open(ruta)
+        .map_err(|fallo| format!("no se pudo leer {}: {fallo}", ruta.display()))?;
+    let mut bytes = Vec::new();
+    archivo
+        .take(limite + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|fallo| format!("no se pudo leer {}: {fallo}", ruta.display()))?;
+    if bytes.len() as u64 > limite {
+        return Err(format!(
+            "{} supera el límite de {limite} bytes de lectura de zorc",
+            ruta.display()
+        ));
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| format!("{} no contiene texto UTF-8 válido", ruta.display()))
+}
 
 fn main() -> ExitCode {
     let argumentos: Vec<String> = env::args().skip(1).collect();
@@ -185,15 +212,16 @@ fn analizar_opciones(
 fn leer_programa(
     opciones: &OpcionesCli,
 ) -> Result<(PathBuf, String, Option<String>, Option<PathBuf>), ExitCode> {
-    let archivo = opciones.archivo.clone().expect("comprobado en opciones");
+    let Some(archivo) = opciones.archivo.clone() else {
+        return Err(error_uso("falta el archivo .zor"));
+    };
     if archivo.extension() != Some(std::ffi::OsStr::new("zor")) {
         return Err(error_uso(&format!(
             "el archivo debe tener extensión .zor: {}",
             archivo.display()
         )));
     }
-    let fuente = fs::read_to_string(&archivo)
-        .map_err(|fallo| error(&format!("no se pudo leer {}: {fallo}", archivo.display())))?;
+    let fuente = leer_texto_limitado(&archivo, LIMITE_BYTES_FUENTE).map_err(|m| error(&m))?;
     let ruta_manifiesto = if let Some(ruta) = &opciones.manifiesto {
         Some(ruta.clone())
     } else {
@@ -205,12 +233,9 @@ fn leer_programa(
         }
     };
     let manifiesto = match &ruta_manifiesto {
-        Some(ruta) => Some(fs::read_to_string(ruta).map_err(|fallo| {
-            error(&format!(
-                "no se pudo leer el manifiesto {}: {fallo}",
-                ruta.display()
-            ))
-        })?),
+        Some(ruta) => {
+            Some(leer_texto_limitado(ruta, LIMITE_BYTES_MANIFIESTO).map_err(|m| error(&m))?)
+        }
         None => None,
     };
     Ok((archivo, fuente, manifiesto, ruta_manifiesto))
@@ -315,7 +340,7 @@ fn verificar_bloqueo_si_aplica(base: &Path, manifiesto: Option<&str>) -> Result<
         return Ok(());
     }
     let ruta_bloqueo = base.join("zor.lock");
-    let bloqueo = fs::read_to_string(&ruta_bloqueo).map_err(|_| {
+    let bloqueo = leer_texto_limitado(&ruta_bloqueo, LIMITE_BYTES_BLOQUEO).map_err(|_| {
         error(&format!(
             "el manifiesto declara dependencias locales y falta {}: genera el bloqueo con «zorc paquetes bloquear»",
             ruta_bloqueo.display()
@@ -450,14 +475,9 @@ fn comando_paquetes(argumentos: &[String]) -> ExitCode {
         ));
     }
     let ruta_manifiesto = directorio.join("manifiesto.zor");
-    let texto = match fs::read_to_string(&ruta_manifiesto) {
+    let texto = match leer_texto_limitado(&ruta_manifiesto, LIMITE_BYTES_MANIFIESTO) {
         Ok(texto) => texto,
-        Err(fallo) => {
-            return error(&format!(
-                "no se pudo leer {}: {fallo}",
-                ruta_manifiesto.display()
-            ));
-        }
+        Err(mensaje) => return error(&mensaje),
     };
     let manifiesto = match zorc::capabilities::analizar_manifiesto(&texto) {
         Ok(manifiesto) => manifiesto,
@@ -486,7 +506,7 @@ fn comando_paquetes(argumentos: &[String]) -> ExitCode {
             Err(mensaje) => error(&mensaje),
         },
         "verificar" => {
-            let Ok(bloqueo) = fs::read_to_string(&ruta_bloqueo) else {
+            let Ok(bloqueo) = leer_texto_limitado(&ruta_bloqueo, LIMITE_BYTES_BLOQUEO) else {
                 return error(&format!(
                     "falta {}: genera el bloqueo con «zorc paquetes bloquear»",
                     ruta_bloqueo.display()
@@ -507,14 +527,9 @@ fn comando_paquetes(argumentos: &[String]) -> ExitCode {
             // sbom: componentes desde el bloqueo verificado si
             // existe; si no, desde el contenido actual declarado.
             let entradas = if ruta_bloqueo.is_file() {
-                let bloqueo = match fs::read_to_string(&ruta_bloqueo) {
+                let bloqueo = match leer_texto_limitado(&ruta_bloqueo, LIMITE_BYTES_BLOQUEO) {
                     Ok(bloqueo) => bloqueo,
-                    Err(fallo) => {
-                        return error(&format!(
-                            "no se pudo leer {}: {fallo}",
-                            ruta_bloqueo.display()
-                        ));
-                    }
+                    Err(mensaje) => return error(&mensaje),
                 };
                 match zorc::paquetes::verificar_bloqueo(&directorio, &manifiesto, &bloqueo) {
                     Ok(entradas) => entradas,

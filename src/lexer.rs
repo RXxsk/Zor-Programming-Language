@@ -367,7 +367,7 @@ fn tokenizar_linea(
                 if let Some((nombre, longitud)) = compuesto_en(&palabras, j) {
                     let columna = match &crudos[j] {
                         Crudo::Palabra(p) => p.columna,
-                        Crudo::Token(_) => unreachable!(),
+                        Crudo::Token(token) => token.posicion.columna,
                     };
                     tokens.push(Token {
                         clase: ClaseToken::PalabraClave(nombre),
@@ -376,9 +376,9 @@ fn tokenizar_linea(
                     j += longitud;
                     continue;
                 }
-                let palabra = match &crudos[j] {
-                    Crudo::Palabra(p) => p,
-                    Crudo::Token(_) => unreachable!(),
+                let Crudo::Palabra(palabra) = &crudos[j] else {
+                    j += 1;
+                    continue;
                 };
                 let posicion = Posicion::nueva(numero, palabra.columna);
                 if let Some(tipo) = Tipo::desde_nombre(&palabra.texto) {

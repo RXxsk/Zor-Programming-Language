@@ -7,7 +7,9 @@
 //! de capacidades e IPC validado, en [`shield`]) y biblioteca y
 //! cadena de suministro (Etapa 6: archivos delimitados y HTTP en
 //! claro en [`biblioteca`], paquetes locales con `zor.lock` y SBOM
-//! en [`paquetes`]) implementados según la especificación
+//! en [`paquetes`]) y calidad (Etapa 7: fuzzing determinista en
+//! [`fuzzing`] y auditoría interna; la externa sigue pendiente)
+//! implementados según la especificación
 //! formal de la Etapa 1 (`docs/ESPECIFICACION.md`). La API de
 //! ejecución vive en [`runtime`] y la de generación en [`codegen`].
 //! Zor Shield separa el programa en un proceso hijo con broker y
@@ -24,6 +26,7 @@ pub mod ast;
 pub mod biblioteca;
 pub mod capabilities;
 pub mod codegen;
+pub mod fuzzing;
 pub mod lexer;
 pub mod ownership;
 pub mod paquetes;
@@ -36,7 +39,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.6.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.7.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -84,7 +87,7 @@ pub fn version() -> String {
     format!("zorc {VERSION_IMPLEMENTACION} (especificación Zor {VERSION_ESPECIFICACION})")
 }
 
-/// Texto de ayuda de la CLI (Etapa 6).
+/// Texto de ayuda de la CLI (Etapas 4–6; calidad en la Etapa 7).
 #[must_use]
 pub fn ayuda() -> &'static str {
     "zorc — compilador de Zor
@@ -161,9 +164,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.6.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.7.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.6.0"));
+        assert!(version().contains("zorc 0.7.0"));
         assert!(version().contains("3.0.0"));
     }
 

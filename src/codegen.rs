@@ -801,7 +801,10 @@ impl Generador {
             OperadorBinario::Producto => "producto",
             OperadorBinario::Division => "division",
             OperadorBinario::Resto => "resto",
-            OperadorBinario::Y | OperadorBinario::O => unreachable!("lógicos arriba"),
+            // Y/O se resolvieron arriba con cortocircuito; este brazo
+            // es inalcanzable y mapea a un nombre que binaria rechaza
+            // con error tipado en vez de abortar (Etapa 7).
+            OperadorBinario::Y | OperadorBinario::O => "operador_no_valido",
         };
         let primero = self.lectura(izquierdo, entorno);
         let segundo = self.lectura(derecho, entorno);
@@ -1296,7 +1299,28 @@ fn comprobar_retorno(
     }
 }
 
+fn profundidad_val(valor: &Val) -> usize {
+    let mut mayor = 0_usize;
+    let mut pila: Vec<(&Val, usize)> = vec![(valor, 0)];
+    while let Some((actual, nivel)) = pila.pop() {
+        mayor = mayor.max(nivel);
+        match actual {
+            Val::Lista(elementos) => pila.extend(elementos.iter().map(|e| (e, nivel + 1))),
+            Val::Mapa(pares) => pila.extend(pares.iter().map(|(_, v)| (v, nivel + 1))),
+            _ => {}
+        }
+    }
+    mayor
+}
+
 fn comprobar_homogeneidad(valor: &Val, posicion: (usize, usize)) -> Resultado<()> {
+    if profundidad_val(valor) > 200 {
+        return Err(Error::nuevo(
+            "limite",
+            "valor demasiado anidado: el límite de implementación es 200 niveles de colecciones",
+        )
+        .en(posicion));
+    }
     match valor {
         Val::Lista(elementos) => {
             let mut tipo_elemento: Option<&'static str> = None;
@@ -1412,6 +1436,13 @@ fn asignar_indice(
         "un préstamo no puede guardarse en una colección",
     )?;
     comprobar_homogeneidad(&valor, posicion)?;
+    if claves.len() + profundidad_val(&valor) > 200 {
+        return Err(Error::nuevo(
+            "limite",
+            "valor demasiado anidado: el límite de implementación es 200 niveles de colecciones",
+        )
+        .en(posicion));
+    }
     let mut contenido = celda.celda.lock().unwrap_or_else(|e| e.into_inner());
     let Some(coleccion) = contenido.as_mut() else {
         return Err(error_uso_tras_mover(nombre, posicion));
@@ -1688,7 +1719,9 @@ fn agregar_val(lista: &Val, valor: &Val, posicion: (usize, usize)) -> Resultado<
     }
     let mut nuevos = elementos.clone();
     nuevos.push(valor.clone());
-    Ok(Val::Lista(nuevos))
+    let lista = Val::Lista(nuevos);
+    comprobar_homogeneidad(&lista, posicion)?;
+    Ok(lista)
 }
 
 fn contiene_val(coleccion: &Val, valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
@@ -1881,15 +1914,15 @@ fn http_obtener_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
             "solo se admite http:// en esta etapa: «{url}»"
         )));
     };
-    if resto.contains('@') || resto.chars().any(char::is_whitespace) {
+    if resto.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(error_red(format!("URL no admitida: «{url}»")));
     }
     let (autoridad, camino) = match resto.find('/') {
         Some(indice) => (&resto[..indice], &resto[indice..]),
         None => (resto, "/"),
     };
-    if autoridad.is_empty() {
-        return Err(error_red(format!("URL sin destino: «{url}»")));
+    if autoridad.is_empty() || autoridad.contains('@') {
+        return Err(error_red(format!("URL sin destino válido: «{url}»")));
     }
     let (destino, puerto) = if let Some(fin) = autoridad.strip_prefix('[').and_then(|r| {
         r.find(']').map(|indice| (r[..indice].to_string(), r[indice + 1..].to_string()))
@@ -1914,6 +1947,13 @@ fn http_obtener_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
     } else {
         (autoridad.to_string(), 80)
     };
+    if destino.is_empty()
+        || !destino
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':'))
+    {
+        return Err(error_red(format!("URL sin destino válido: «{url}»")));
+    }
     let permitido = DESTINOS_RED.iter().any(|declarado| {
         declarado.eq_ignore_ascii_case(&destino)
             || declarado.eq_ignore_ascii_case(&format!("{destino}:{puerto}"))
@@ -2012,14 +2052,23 @@ fn http_obtener_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
             let Some(fin_linea) = resto.find("\r\n") else {
                 return Err(error_red("respuesta fragmentada incompleta".to_string()));
             };
-            let tamano = usize::from_str_radix(resto[..fin_linea].trim(), 16)
-                .map_err(|_| error_red("tamaño de fragmento HTTP inválido".to_string()))?;
+            let tamano = usize::from_str_radix(
+                resto[..fin_linea].trim().split(';').next().unwrap_or("").trim(),
+                16,
+            )
+            .map_err(|_| error_red("tamaño de fragmento HTTP inválido".to_string()))?;
             resto = &resto[fin_linea + 2..];
             if tamano == 0 {
                 break;
             }
             if resto.len() < tamano {
                 return Err(error_red("respuesta fragmentada incompleta".to_string()));
+            }
+            if !resto.is_char_boundary(tamano) {
+                return Err(error_red(
+                    "respuesta fragmentada malformada: fragmento parte un carácter UTF-8"
+                        .to_string(),
+                ));
             }
             salida.push_str(&resto[..tamano]);
             resto = &resto[tamano..];

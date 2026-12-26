@@ -310,9 +310,15 @@ pub fn ejecutar_aislado(
     })?;
     let mut guardia = GuardiaHijo { hijo, directorio };
     let pid = guardia.hijo.id();
-    let mut stdin_hijo = guardia.hijo.stdin.take().expect("stdin canalizado");
-    let stdout_hijo = guardia.hijo.stdout.take().expect("stdout canalizado");
-    let stderr_hijo = guardia.hijo.stderr.take().expect("stderr canalizado");
+    let (Some(mut stdin_hijo), Some(stdout_hijo), Some(stderr_hijo)) = (
+        guardia.hijo.stdin.take(),
+        guardia.hijo.stdout.take(),
+        guardia.hijo.stderr.take(),
+    ) else {
+        return Err(ErrorShield::Supervisor(
+            "no se pudieron canalizar las tuberías del proceso trabajador".to_string(),
+        ));
+    };
 
     // stderr capturado con tope, para que el hijo nunca se bloquee
     // escribiendo diagnósticos ni agote la memoria del supervisor.

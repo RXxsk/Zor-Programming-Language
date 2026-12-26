@@ -1,13 +1,16 @@
 # Seguridad de Zor
 
-**Estado (Etapa 6, `zorc` 0.6.0):** frontend seguro, runtime con
+**Estado (Etapa 7, `zorc` 0.7.0):** frontend seguro, runtime con
 capacidades explícitas, backend de Rust seguro, Zor Shield como
 separación de proceso con broker e IPC validado, biblioteca con
-archivos delimitados y HTTP en claro a destinos declarados, y
-gestor de paquetes locales con `zor.lock` y SBOM, probados en
-Linux. Sin aislamiento fuerte del sistema operativo, sin TLS, sin
-criptografía de alto nivel, sin firmas y sin auditoría externa.
-Detalle: [ETAPA_6.md](ETAPA_6.md) y [ZOR_SHIELD.md](ZOR_SHIELD.md).
+archivos delimitados y HTTP en claro a destinos declarados, gestor
+de paquetes locales con `zor.lock` y SBOM, y calidad con fuzzing
+determinista y auditoría interna, probados en Linux. Sin
+aislamiento fuerte del sistema operativo, sin TLS, sin
+criptografía de alto nivel, sin firmas y **sin auditoría externa**
+(preparada en [AUDITORIA.md](AUDITORIA.md), pendiente de realizar).
+Detalle: [ETAPA_7.md](ETAPA_7.md) y [ZOR_SHIELD.md](ZOR_SHIELD.md).
+Reporte de vulnerabilidades: [../SECURITY.md](../SECURITY.md).
 
 ## Principios
 
@@ -53,7 +56,9 @@ con `zorc compilar`, que corren con los permisos del usuario.
 ## Criterios de aceptación pendientes
 
 Pruebas negativas, de contención y de escape del IPC y del broker
-existen desde la Etapa 5. Siguen pendientes antes de cualquier uso
-sensible: sandbox real por plataforma con su matriz probada,
-fuzzing del frontend/IPC, revocación de capacidades en caliente y
-auditoría externa (Etapa 7).
+existen desde la Etapa 5, y fuzzing determinista del
+frontend/manifiesto/IPC/`zor.lock`/runtime/codegen desde la Etapa 7
+(1 200 000 iteraciones sin hallazgos de campaña; no es fuzzing con
+cobertura). Siguen pendientes antes de cualquier uso sensible:
+sandbox real por plataforma con su matriz probada, revocación de
+capacidades en caliente y auditoría externa.

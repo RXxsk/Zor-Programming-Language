@@ -3,6 +3,40 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.7.0 (Etapa 7, calidad y auditoría)
+
+### Añadido
+
+- Fuzzing determinista sin dependencias (`zorc::fuzzing`): mutación
+  por semilla sobre frontend, manifiesto, IPC de Zor Shield en ambos
+  sentidos, deserialización de `zor.lock`, runtime acotado sin
+  conceder capacidades y codegen. Campaña acotada en la suite
+  (5 000 iteraciones) y ejemplo de corrida extendida
+  (`examples/fuzzing_extendido.rs`); 1 200 000 iteraciones ejecutadas
+  sin hallazgos de campaña. No es fuzzing con cobertura.
+- `docs/ETAPA_7.md` (alcance, resultados y limitaciones),
+  `docs/AUDITORIA.md` (paquete para auditoría externa, todavía no
+  realizada) y `SECURITY.md` (política de reporte y respuesta a
+  vulnerabilidades).
+- Lints de clippy `unwrap_used`, `expect_used`, `panic`, `todo`,
+  `unimplemented`, `dbg_macro` y `unreachable` en producción.
+
+### Corregido
+
+- Anidamiento o cadenas de operadores extremos desbordaban la pila
+  (abort): límite de implementación de 200 niveles/operadores con
+  diagnóstico `sintaxis`.
+- Valores colección anidados sin tope (`x = [x]` en bucle): límite
+  de 200 niveles con error tipado `limite`, en runtime y en el
+  ejecutable generado.
+- Respuesta HTTP `chunked` que partía un carácter UTF-8 hacía
+  panic: ahora es error `red`; extensiones de fragmento aceptadas.
+- Inyección CRLF por la ruta de la URL de `http_obtener` y host sin
+  validar: rechazados en biblioteca y codegen.
+- La CLI lee fuente (4 MiB), manifiesto y `zor.lock` (1 MiB) con
+  tope de tamaño.
+- `zorc` sube a 0.7.0; la especificación sigue en 3.0.0.
+
 ## [Sin publicar] — 0.6.0 (Etapa 6, biblioteca y cadena de suministro)
 
 ### Añadido

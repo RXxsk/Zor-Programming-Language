@@ -229,6 +229,12 @@ fn analizar_url(url: &str) -> Result<UrlHttp, ErrorEjecucion> {
             "URL no admitida: «{url}» (solo http:// con destino declarado)"
         ))
     })?;
+    // Etapa 7: ningún carácter de control ni espacio en toda la URL.
+    // Antes solo se revisaba la autoridad y un CRLF en la ruta podía
+    // partir la petición HTTP (inyección de cabeceras).
+    if resto.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(error_red(format!("URL no admitida: «{url}»")));
+    }
     let (autoridad, ruta) = match resto.find('/') {
         Some(indice) => (&resto[..indice], &resto[indice..]),
         None => (resto, "/"),
@@ -259,8 +265,12 @@ fn analizar_url(url: &str) -> Result<UrlHttp, ErrorEjecucion> {
     } else {
         (autoridad.to_string(), 80)
     };
-    if host.is_empty() {
-        return Err(error_red(format!("URL sin destino: «{url}»")));
+    if host.is_empty()
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':'))
+    {
+        return Err(error_red(format!("URL sin destino válido: «{url}»")));
     }
     Ok(UrlHttp {
         host,
@@ -426,13 +436,23 @@ fn decodificar_chunked(cuerpo: &str) -> Result<String, ErrorEjecucion> {
         let (linea_tamano, tras) = resto
             .split_once("\r\n")
             .ok_or_else(|| error_red("respuesta chunked malformada"))?;
-        let tamano = usize::from_str_radix(linea_tamano.trim(), 16)
-            .map_err(|_| error_red("respuesta chunked malformada: tamaño inválido"))?;
+        let tamano = usize::from_str_radix(
+            linea_tamano.trim().split(';').next().unwrap_or("").trim(),
+            16,
+        )
+        .map_err(|_| error_red("respuesta chunked malformada: tamaño inválido"))?;
         if tamano == 0 {
             return Ok(salida);
         }
         if tras.len() < tamano {
             return Err(error_red("respuesta chunked truncada"));
+        }
+        // Etapa 7: un tamaño que parte un carácter UTF-8 multibyte
+        // hacía panic al cortar el texto; es respuesta malformada.
+        if !tras.is_char_boundary(tamano) {
+            return Err(error_red(
+                "respuesta chunked malformada: fragmento parte un carácter UTF-8",
+            ));
         }
         salida.push_str(&tras[..tamano]);
         if salida.len() > LIMITE_BYTES_HTTP {

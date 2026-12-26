@@ -15,6 +15,13 @@ use std::fmt;
 
 use crate::ast::{ClaveMapa, Tipo};
 
+/// Profundidad máxima de anidamiento de un valor colección
+/// (Etapa 7). Sin tope, un bucle `x = [x]` construía valores cada
+/// vez más profundos hasta agotar tiempo/memoria o desbordar la pila
+/// al clonar, formatear, comparar o soltar el valor. Superarlo es un
+/// error tipado `limite`, capturable con `intentar`.
+pub const LIMITE_PROFUNDIDAD_VALOR: usize = 200;
+
 /// Valor dinámico de Zor en ejecución.
 ///
 /// La igualdad es por valor (especificación §5.2): dos listas o mapas
@@ -92,6 +99,28 @@ impl ZorVal {
     #[must_use]
     pub fn clonar(&self) -> Self {
         self.clone()
+    }
+
+    /// Profundidad de anidamiento: 0 para escalares, 1 + la mayor de
+    /// los elementos para listas y mapas. Iterativa, con pila
+    /// explícita, para no desbordar con valores muy anidados.
+    #[must_use]
+    pub fn profundidad(&self) -> usize {
+        let mut mayor = 0_usize;
+        let mut pila: Vec<(&Self, usize)> = vec![(self, 0)];
+        while let Some((valor, nivel)) = pila.pop() {
+            mayor = mayor.max(nivel);
+            match valor {
+                Self::Lista(elementos) => {
+                    pila.extend(elementos.iter().map(|e| (e, nivel + 1)));
+                }
+                Self::Mapa(pares) => {
+                    pila.extend(pares.iter().map(|(_, v)| (v, nivel + 1)));
+                }
+                _ => {}
+            }
+        }
+        mayor
     }
 
     /// Si el valor cumple una anotación de tipo (contrato de §6.2).

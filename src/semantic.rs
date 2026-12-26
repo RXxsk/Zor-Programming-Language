@@ -234,7 +234,16 @@ impl Comprobador {
     }
 
     fn declarar(&mut self, nombre: &str, variable: Variable, posicion: Posicion) {
-        let ambito = self.ambitos.last_mut().expect("ámbito raíz");
+        // Sin ámbito (no debería ocurrir: siempre hay raíz) se
+        // registra el diagnóstico en vez de abortar (Etapa 7).
+        let Some(ambito) = self.ambitos.last_mut() else {
+            self.error(
+                CategoriaError::Semantica,
+                "error interno: declaración fuera de todo ámbito".to_string(),
+                posicion,
+            );
+            return;
+        };
         if ambito.insert(nombre.to_string(), variable).is_some() {
             self.error(
                 CategoriaError::Semantica,

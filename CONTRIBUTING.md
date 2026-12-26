@@ -29,6 +29,7 @@ documentación fundacional está en `docs/` y el plan de trabajo en
 cargo fmt --all
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
+cargo run --release --example fuzzing_extendido -- 20261226 200000
 ```
 
 El CI ejecuta lo mismo en Linux, Windows y macOS. Si el CI falla, el
@@ -46,8 +47,8 @@ cambio no está listo.
 ## Reportar vulnerabilidades
 
 No abras un issue público con detalles de una vulnerabilidad. Sigue la
-política de reporte y respuesta definida en la Etapa 7 del plan; mientras
-tanto, contacta al autor del lenguaje, A. Vambella Dev, por un canal
+política de reporte y respuesta de [SECURITY.md](SECURITY.md):
+contacta al autor del lenguaje, A. Vambella Dev, por un canal
 privado y describe el alcance, los pasos para reproducirla y el impacto
 sin incluir datos sensibles.
 

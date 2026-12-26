@@ -1,6 +1,6 @@
 [package]
 name = "zorc"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 rust-version = "1.75"
 description = "Compilador de Zor, lenguaje de programación de alto nivel con sintaxis en español latino"
@@ -42,5 +42,16 @@ missing_docs = "warn"
 [lints.clippy]
 all = "warn"
 pedantic = "warn"
+# Etapa 7: nada de abortar sobre entrada no confiable. Con
+# `-D warnings` (.cargo/config.toml) estos warn son errores en la
+# práctica; las excepciones justificadas van con #[allow] local y
+# en pruebas se permiten vía clippy.toml.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+unreachable = "warn"
 nursery = "allow"
 cargo = "allow"

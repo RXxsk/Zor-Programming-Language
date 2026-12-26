@@ -172,10 +172,9 @@ impl Comprobador {
     }
 
     fn declarar(&mut self, nombre: &str, variable: Variable) {
-        self.ambitos
-            .last_mut()
-            .expect("ámbito raíz")
-            .insert(nombre.to_string(), variable);
+        if let Some(ambito) = self.ambitos.last_mut() {
+            ambito.insert(nombre.to_string(), variable);
+        }
     }
 
     /// Profundidad del ámbito donde vive `nombre`, si existe.
@@ -613,8 +612,9 @@ impl Comprobador {
                 nombres: HashSet::new(),
             });
             self.bloque(hilo);
-            let captura = self.capturas.pop().expect("captura del hilo");
-            capturas_por_hilo.push(captura.nombres);
+            if let Some(captura) = self.capturas.pop() {
+                capturas_por_hilo.push(captura.nombres);
+            }
         }
         // Una variable mutable del ámbito envolvente solo puede moverse
         // a un único hilo; tras el `en paralelo` ya no es usable (§10).

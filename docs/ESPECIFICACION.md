@@ -823,6 +823,14 @@ señaladas para revisión del autor:
   de ejecutar nada. Desde la Etapa 4, los ejemplos positivos además
   se compilan con `zorc compilar` y los ejecutables producen la
   misma salida; los casos negativos no generan ejecutable.
+- Desde la Etapa 7 (`zorc` 0.7.0) hay límites de implementación
+  contra entrada hostil, sin cambio de gramática ni semántica:
+  anidamiento de bloques/expresiones y cadenas de operadores de
+  hasta 200, valores colección anidados hasta 200 niveles (error
+  `limite` capturable) y lectura CLI acotada (fuente 4 MiB,
+  manifiesto y `zor.lock` 1 MiB). Superarlos es diagnóstico o error
+  tipado, nunca aborto del proceso. La auditoría de la Etapa 7 es
+  interna con fuzzing determinista; la externa sigue pendiente.
 - Un cambio incompatible con esta especificación exige registrarlo en
   el historial de cambios y reflejarlo en gramática, ejemplos,
   documentación y pruebas, como ya pedía la versión inicial.

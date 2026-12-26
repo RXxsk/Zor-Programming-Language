@@ -32,7 +32,7 @@ use crate::ast::{
 use crate::capabilities::Manifiesto;
 
 pub use permissions::CapacidadesConcedidas;
-pub use value::ZorVal;
+pub use value::{ZorVal, LIMITE_PROFUNDIDAD_VALOR};
 
 /// Límite por defecto de profundidad de llamadas a tareas.
 ///
@@ -917,6 +917,7 @@ impl Interprete {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn asignacion(
         &mut self,
         destino: &Destino,
@@ -1007,6 +1008,15 @@ impl Interprete {
                     .en(posicion));
                 };
                 comprobar_homogeneidad(&valor, posicion)?;
+                if claves.len() + valor.profundidad() > LIMITE_PROFUNDIDAD_VALOR {
+                    return Err(ErrorEjecucion::nuevo(
+                        "limite",
+                        format!(
+                            "valor demasiado anidado: el límite de implementación es {LIMITE_PROFUNDIDAD_VALOR} niveles de colecciones"
+                        ),
+                    )
+                    .en(posicion));
+                }
                 let mut celda = enlace
                     .celda
                     .valor
@@ -1122,7 +1132,10 @@ impl Interprete {
                     match celda.as_ref() {
                         None => Err(error_uso_tras_mover(nombre, expresion.posicion)),
                         Some(valor) if valor.es_copia() => Ok(Transito::Propio(valor.clone())),
-                        Some(_) => Ok(Transito::Propio(celda.take().expect("comprobado arriba"))),
+                        Some(_) => match celda.take() {
+                            Some(valor) => Ok(Transito::Propio(valor)),
+                            None => Err(error_uso_tras_mover(nombre, expresion.posicion)),
+                        },
                     }
                 } else if modo == Modo::Movimiento {
                     // Mover a través de un préstamo no transfiere la
@@ -1492,7 +1505,9 @@ impl Interprete {
                     .en(posicion));
                 }
                 elementos.push(valor);
-                Ok(Transito::Propio(ZorVal::Lista(elementos)))
+                let lista = ZorVal::Lista(elementos);
+                comprobar_homogeneidad(&lista, posicion)?;
+                Ok(Transito::Propio(lista))
             }
             "contiene" => {
                 let [coleccion_arg, valor_arg] = argumentos else {
@@ -1767,6 +1782,15 @@ fn comprobar_anotacion(
 
 /// Homogeneidad de listas y mapas (§6.3 y §6.4), recursiva.
 fn comprobar_homogeneidad(valor: &ZorVal, posicion: Posicion) -> Resultado<()> {
+    if valor.profundidad() > LIMITE_PROFUNDIDAD_VALOR {
+        return Err(ErrorEjecucion::nuevo(
+            "limite",
+            format!(
+                "valor demasiado anidado: el límite de implementación es {LIMITE_PROFUNDIDAD_VALOR} niveles de colecciones"
+            ),
+        )
+        .en(posicion));
+    }
     match valor {
         ZorVal::Lista(elementos) => {
             let mut tipo_elemento: Option<Tipo> = None;
@@ -2137,7 +2161,7 @@ fn operacion_binaria(
             Op::MenorQue => orden == Ordering::Less,
             Op::MayorOIgualQue => orden != Ordering::Less,
             Op::MenorOIgualQue => orden != Ordering::Greater,
-            _ => unreachable!("comparación de orden"),
+            _ => false,
         };
         return Ok(ZorVal::Booleano(resultado));
     }
@@ -2171,7 +2195,7 @@ fn operacion_binaria(
                     a.checked_rem(*b)
                 }
             }
-            _ => unreachable!("operador aritmético"),
+            _ => None,
         };
         return resultado
             .map(ZorVal::Entero)
@@ -2187,7 +2211,7 @@ fn operacion_binaria(
             Op::Producto => a * b,
             Op::Division => a / b,
             Op::Resto => a % b,
-            _ => unreachable!("operador aritmético"),
+            _ => f64::NAN,
         };
         return Ok(ZorVal::Decimal(resultado));
     }
