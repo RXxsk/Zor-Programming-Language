@@ -116,11 +116,13 @@ fn la_denegacion_del_broker_es_un_error_tipado_capturable() {
 
 #[test]
 fn capacidad_efectiva_que_exige_aislamiento_fuerte_falla_cerrado() {
-    // red.conectar declarada y concedida exigiría controles del SO
-    // (§12.2) que ningún adaptador aplica en esta etapa: no se
-    // ejecuta nada, ni siquiera el mostrar inicial.
-    let manifiesto = "aplicacion \"Prueba\"\n    modulo Red\n        proceso aislado\n        permitir red.conectar a \"api.ejemplo.com\"\n";
-    let opciones = opciones().con_concedidas(concedidas(&["red.conectar"]));
+    // proceso.crear declarada y concedida exigiría controles del SO
+    // (§12.2) que ningún adaptador aplica: no se ejecuta nada, ni
+    // siquiera el mostrar inicial. (red.conectar salió de esta
+    // lista en la Etapa 6: la media el broker y el hijo nunca abre
+    // sockets; véanse las pruebas de la Etapa 6.)
+    let manifiesto = "aplicacion \"Prueba\"\n    modulo Procesos\n        proceso aislado\n        permitir proceso.crear\n";
+    let opciones = opciones().con_concedidas(concedidas(&["proceso.crear"]));
     let (resultado, salida) = correr(
         "mostrar \"no debe salir\"\n",
         Some(manifiesto),

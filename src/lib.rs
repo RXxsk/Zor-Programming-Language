@@ -1,10 +1,13 @@
 //! Zor: biblioteca del compilador `zorc`.
 //!
-//! Etapa 5: frontend seguro (Etapa 2), runtime intérprete
+//! Etapa 6: frontend seguro (Etapa 2), runtime intérprete
 //! (Etapa 3), backend con generación de Rust seguro y CLI
-//! (`nuevo`, `compilar`, `ejecutar`, `--version`, Etapa 4) y Zor
-//! Shield (Etapa 5: supervisor, broker de capacidades e IPC
-//! validado, en [`shield`]) implementados según la especificación
+//! (`nuevo`, `compilar`, `ejecutar`, `paquetes`, `sbom`,
+//! `--version`, Etapa 4), Zor Shield (Etapa 5: supervisor, broker
+//! de capacidades e IPC validado, en [`shield`]) y biblioteca y
+//! cadena de suministro (Etapa 6: archivos delimitados y HTTP en
+//! claro en [`biblioteca`], paquetes locales con `zor.lock` y SBOM
+//! en [`paquetes`]) implementados según la especificación
 //! formal de la Etapa 1 (`docs/ESPECIFICACION.md`). La API de
 //! ejecución vive en [`runtime`] y la de generación en [`codegen`].
 //! Zor Shield separa el programa en un proceso hijo con broker y
@@ -18,10 +21,12 @@
 #![forbid(unsafe_code)]
 
 pub mod ast;
+pub mod biblioteca;
 pub mod capabilities;
 pub mod codegen;
 pub mod lexer;
 pub mod ownership;
+pub mod paquetes;
 pub mod parser;
 pub mod runtime;
 pub mod semantic;
@@ -31,7 +36,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.5.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.6.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -79,7 +84,7 @@ pub fn version() -> String {
     format!("zorc {VERSION_IMPLEMENTACION} (especificación Zor {VERSION_ESPECIFICACION})")
 }
 
-/// Texto de ayuda de la CLI (Etapa 5).
+/// Texto de ayuda de la CLI (Etapa 6).
 #[must_use]
 pub fn ayuda() -> &'static str {
     "zorc — compilador de Zor
@@ -96,6 +101,10 @@ Uso:
                  [--conceder <capacidad>]...
                  [--exigir-aislamiento-fuerte]
                  [--limite-tiempo-ms <ms>]
+    zorc paquetes bloquear [directorio]
+    zorc paquetes verificar [directorio]
+    zorc paquetes sbom [directorio]
+    zorc sbom
 
 Comandos:
     nuevo       Crea un proyecto nuevo (principal.zor y
@@ -110,6 +119,13 @@ Comandos:
                 limpio, directorio controlado, broker de
                 capacidades por IPC validado y límites del
                 supervisor de tiempo, salida y mensajes.
+    paquetes    Gestor local de paquetes (Etapa 6): bloquear
+                genera zor.lock desde las dependencias locales
+                del manifiesto.zor, verificar comprueba su
+                integridad y sbom emite el SBOM CycloneDX del
+                proyecto. Sin registro remoto ni descargas.
+    sbom        Emite el SBOM CycloneDX de zorc (sin dependencias
+                externas).
 
 Capacidades: si junto al archivo hay un manifiesto.zor, se usa
 para declarar capacidades (o el indicado con --manifiesto).
@@ -124,6 +140,13 @@ broker y límites, no un sandbox fuerte del sistema operativo
 --exigir-aislamiento-fuerte falla de forma cerrada sin ejecutar
 nada mientras ese aislamiento no exista. Un ejecutable generado
 con compilar corre con los permisos del usuario, sin Zor Shield.
+Biblioteca (Etapa 6): leer_archivo/escribir_archivo solo dentro
+de la raíz declarada (archivos.leer/escribir en «...») y
+concedida; http_obtener solo http:// a destinos declarados
+(red.conectar a «...») y concedidos, con timeout y límites;
+https se rechaza de forma cerrada (sin TLS en esta etapa). Si el
+manifiesto declara dependencias locales, ejecutar y compilar
+exigen un zor.lock íntegro junto al manifiesto.
 
 Códigos de salida: 0 éxito; 1 error de análisis, compilación o
 ejecución; 2 error de uso."
@@ -138,9 +161,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.5.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.6.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.5.0"));
+        assert!(version().contains("zorc 0.6.0"));
         assert!(version().contains("3.0.0"));
     }
 

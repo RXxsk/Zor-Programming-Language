@@ -180,6 +180,20 @@ pub trait EntradaSalida: Send {
     fn consultar_tiempo(&mut self) -> Option<Result<i64, ErrorEjecucion>> {
         None
     }
+
+    /// Operación de capacidad mediada por un broker externo (Zor
+    /// Shield): archivos y red de la Etapa 6. Si devuelve `Some`,
+    /// ese resultado manda y el runtime no toca el sistema de
+    /// archivos ni la red localmente. Los argumentos y el resultado
+    /// son texto serializable; los préstamos nunca cruzan.
+    fn operacion_capacidad(
+        &mut self,
+        _capacidad: &str,
+        _operacion: &str,
+        _argumentos: &[String],
+    ) -> Option<Result<String, ErrorEjecucion>> {
+        None
+    }
 }
 
 /// Consola real del proceso: salida estándar y entrada estándar.
@@ -287,6 +301,9 @@ pub struct OpcionesEjecucion {
     pub limite_llamadas: usize,
     /// Pasos máximos de ejecución, sumando todos los hilos.
     pub limite_pasos: u64,
+    /// Directorio base del proyecto: las raíces `en "..."` del
+    /// manifiesto se resuelven relativas a él (Etapa 6).
+    pub directorio_base: std::path::PathBuf,
 }
 
 impl Default for OpcionesEjecucion {
@@ -295,6 +312,7 @@ impl Default for OpcionesEjecucion {
             capacidades: CapacidadesConcedidas::ninguna(),
             limite_llamadas: LIMITE_LLAMADAS_POR_DEFECTO,
             limite_pasos: LIMITE_PASOS_POR_DEFECTO,
+            directorio_base: std::path::PathBuf::from("."),
         }
     }
 }
@@ -311,6 +329,13 @@ impl OpcionesEjecucion {
     #[must_use]
     pub const fn con_limite_llamadas(mut self, limite: usize) -> Self {
         self.limite_llamadas = limite;
+        self
+    }
+
+    /// Opciones con otro directorio base del proyecto.
+    #[must_use]
+    pub fn con_directorio_base(mut self, directorio: std::path::PathBuf) -> Self {
+        self.directorio_base = directorio;
         self
     }
 
@@ -427,6 +452,7 @@ pub fn ejecutar_programa_con_manifiesto(
         entrada_salida: Mutex::new(Box::new(entrada_salida)),
         opciones,
         pasos: AtomicU64::new(0),
+        manifiesto: manifiesto.cloned(),
     });
     // La ejecución corre en un hilo con pila amplia: el límite de
     // llamadas de Zor debe saltar como error tipado antes de que la
@@ -474,6 +500,7 @@ struct Contexto {
     entrada_salida: Mutex<Box<dyn EntradaSalida>>,
     opciones: OpcionesEjecucion,
     pasos: AtomicU64,
+    manifiesto: Option<Manifiesto>,
 }
 
 /// Celda de una variable: `None` tras mover su valor de tipo
@@ -1307,6 +1334,7 @@ impl Interprete {
         operacion_binaria(operador, &primero, &segundo, posicion).map(Transito::Propio)
     }
 
+    #[allow(clippy::too_many_lines)]
     fn llamada(
         &mut self,
         nombre: &str,
@@ -1348,6 +1376,163 @@ impl Interprete {
                     .map(Transito::Propio)
                     .map_err(|error| error.en(posicion))
             }
+            "leer_archivo" | "http_obtener" => {
+                let [argumento] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«{nombre}» recibe exactamente un argumento"),
+                    )
+                    .en(posicion));
+                };
+                let valor = self
+                    .expresion(argumento, entorno, Modo::Lectura)?
+                    .leer(argumento.posicion)?;
+                let ZorVal::Texto(texto) = valor else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«{nombre}» exige Texto y esto es {}", valor.nombre_tipo()),
+                    )
+                    .en(posicion));
+                };
+                let capacidad = if nombre == "leer_archivo" {
+                    "archivos.leer"
+                } else {
+                    "red.conectar"
+                };
+                let resultado = self.operacion_capacidad(capacidad, nombre, &[texto], posicion)?;
+                Ok(Transito::Propio(ZorVal::Texto(resultado)))
+            }
+            "escribir_archivo" => {
+                let [ruta_arg, contenido_arg] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«escribir_archivo» recibe exactamente dos argumentos",
+                    )
+                    .en(posicion));
+                };
+                let mut textos = Vec::new();
+                for argumento in [ruta_arg, contenido_arg] {
+                    let valor = self
+                        .expresion(argumento, entorno, Modo::Lectura)?
+                        .leer(argumento.posicion)?;
+                    let ZorVal::Texto(texto) = valor else {
+                        return Err(ErrorEjecucion::nuevo(
+                            "tipos",
+                            format!(
+                                "«escribir_archivo» exige Texto y esto es {}",
+                                valor.nombre_tipo()
+                            ),
+                        )
+                        .en(posicion));
+                    };
+                    textos.push(texto);
+                }
+                self.operacion_capacidad("archivos.escribir", nombre, &textos, posicion)?;
+                Ok(Transito::Propio(ZorVal::Nulo))
+            }
+            "esperar" => {
+                let [argumento] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«esperar» recibe exactamente un argumento",
+                    )
+                    .en(posicion));
+                };
+                let valor = self
+                    .expresion(argumento, entorno, Modo::Lectura)?
+                    .leer(argumento.posicion)?;
+                let ZorVal::Entero(milisegundos) = valor else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«esperar» exige Entero y esto es {}", valor.nombre_tipo()),
+                    )
+                    .en(posicion));
+                };
+                if !(0..=60_000).contains(&milisegundos) {
+                    return Err(ErrorEjecucion::nuevo(
+                        "limite",
+                        "«esperar» admite entre 0 y 60000 milisegundos",
+                    )
+                    .en(posicion));
+                }
+                self.operacion_capacidad(
+                    "tiempo.consultar",
+                    nombre,
+                    &[milisegundos.to_string()],
+                    posicion,
+                )?;
+                Ok(Transito::Propio(ZorVal::Nulo))
+            }
+            "agregar" => {
+                let [lista_arg, valor_arg] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«agregar» recibe exactamente dos argumentos",
+                    )
+                    .en(posicion));
+                };
+                let lista = self
+                    .expresion(lista_arg, entorno, Modo::Lectura)?
+                    .leer(lista_arg.posicion)?;
+                let valor = self
+                    .expresion(valor_arg, entorno, Modo::Lectura)?
+                    .leer(valor_arg.posicion)?;
+                let ZorVal::Lista(mut elementos) = lista else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«agregar» exige Lista y esto es {}", lista.nombre_tipo()),
+                    )
+                    .en(posicion));
+                };
+                if elementos.len() >= 1_000_000 {
+                    return Err(ErrorEjecucion::nuevo(
+                        "limite",
+                        "«agregar» superaría el límite de elementos de una lista",
+                    )
+                    .en(posicion));
+                }
+                elementos.push(valor);
+                Ok(Transito::Propio(ZorVal::Lista(elementos)))
+            }
+            "contiene" => {
+                let [coleccion_arg, valor_arg] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«contiene» recibe exactamente dos argumentos",
+                    )
+                    .en(posicion));
+                };
+                let coleccion = self
+                    .expresion(coleccion_arg, entorno, Modo::Lectura)?
+                    .leer(coleccion_arg.posicion)?;
+                let valor = self
+                    .expresion(valor_arg, entorno, Modo::Lectura)?
+                    .leer(valor_arg.posicion)?;
+                let contiene = match &coleccion {
+                    ZorVal::Lista(elementos) => elementos.contains(&valor),
+                    ZorVal::Texto(texto) => match &valor {
+                        ZorVal::Texto(busca) => texto.contains(busca.as_str()),
+                        _ => {
+                            return Err(ErrorEjecucion::nuevo(
+                                "tipos",
+                                "«contiene» sobre Texto exige un Texto a buscar",
+                            )
+                            .en(posicion));
+                        }
+                    },
+                    otro => {
+                        return Err(ErrorEjecucion::nuevo(
+                            "tipos",
+                            format!(
+                                "«contiene» exige Texto o Lista y esto es {}",
+                                otro.nombre_tipo()
+                            ),
+                        )
+                        .en(posicion));
+                    }
+                };
+                Ok(Transito::Propio(ZorVal::Booleano(contiene)))
+            }
             "tiempo_actual" => {
                 if !argumentos.is_empty() {
                     return Err(ErrorEjecucion::nuevo(
@@ -1376,6 +1561,83 @@ impl Interprete {
             }
             _ => self.llamada_tarea(nombre, argumentos, entorno, posicion),
         }
+    }
+
+    /// Operación con capacidad de la Etapa 6: si hay broker
+    /// (Zor Shield) decide él; si no, comprobación local de
+    /// declarado en el manifiesto y concedido en las opciones, y
+    /// operación delimitada de `crate::biblioteca`.
+    fn operacion_capacidad(
+        &mut self,
+        capacidad: &str,
+        operacion: &str,
+        argumentos: &[String],
+        posicion: Posicion,
+    ) -> Resultado<String> {
+        {
+            let mut entrada_salida = self
+                .contexto
+                .entrada_salida
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(resultado) =
+                entrada_salida.operacion_capacidad(capacidad, operacion, argumentos)
+            {
+                return resultado.map_err(|error| error.en(posicion));
+            }
+        }
+        let manifiesto = self.contexto.manifiesto.as_ref();
+        if !manifiesto.is_some_and(|m| m.declara(capacidad)) {
+            return Err(ErrorEjecucion::nuevo(
+                "capacidad",
+                format!(
+                    "«{operacion}» requiere la capacidad {capacidad}, no declarada en el manifiesto"
+                ),
+            )
+            .en(posicion));
+        }
+        if !self.contexto.opciones.capacidades.permite(capacidad) {
+            return Err(ErrorEjecucion::nuevo(
+                "capacidad",
+                format!(
+                    "«{operacion}» requiere la capacidad {capacidad}, declarada pero no concedida"
+                ),
+            )
+            .en(posicion));
+        }
+        let restricciones = manifiesto
+            .map(|m| m.restricciones(capacidad))
+            .unwrap_or_default();
+        let base = &self.contexto.opciones.directorio_base;
+        let resultado = match (capacidad, operacion) {
+            ("archivos.leer", "leer_archivo") => {
+                crate::biblioteca::leer_archivo_delimitado(base, &restricciones, &argumentos[0])
+            }
+            ("archivos.escribir", "escribir_archivo") => {
+                crate::biblioteca::escribir_archivo_delimitado(
+                    base,
+                    &restricciones,
+                    &argumentos[0],
+                    &argumentos[1],
+                )
+                .map(|()| String::new())
+            }
+            ("red.conectar", "http_obtener") => crate::biblioteca::http_obtener(
+                &argumentos[0],
+                &restricciones,
+                crate::biblioteca::TIMEOUT_HTTP_POR_DEFECTO,
+            ),
+            ("tiempo.consultar", "esperar") => {
+                let milisegundos: u64 = argumentos[0].parse().unwrap_or(0);
+                std::thread::sleep(std::time::Duration::from_millis(milisegundos));
+                Ok(String::new())
+            }
+            _ => Err(ErrorEjecucion::nuevo(
+                "capacidad",
+                format!("la operación {capacidad}/{operacion} no tiene API y se deniega"),
+            )),
+        };
+        resultado.map_err(|error| error.en(posicion))
     }
 
     fn llamada_tarea(

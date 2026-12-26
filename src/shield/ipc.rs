@@ -26,7 +26,7 @@
 use std::io::{self, Read, Write};
 
 /// Versión del protocolo IPC supervisor↔trabajador.
-pub const VERSION_PROTOCOLO: u32 = 1;
+pub const VERSION_PROTOCOLO: u32 = 2;
 
 /// Tamaño máximo por defecto de la carga de un marco, en bytes.
 pub const LIMITE_BYTES_MENSAJE_POR_DEFECTO: usize = 4 * 1024 * 1024;
@@ -83,9 +83,10 @@ pub enum MensajeSupervisor {
     Capacidad {
         /// Identificador de la petición que responde.
         id: u64,
-        /// Valor devuelto (p. ej. milisegundos Unix) o error tipado
+        /// Valor devuelto como texto serializable (milisegundos
+        /// Unix, contenido de archivo, cuerpo HTTP) o error tipado
         /// con su categoría.
-        resultado: Result<i64, (String, String)>,
+        resultado: Result<String, (String, String)>,
     },
 }
 
@@ -117,6 +118,8 @@ pub enum MensajeTrabajador {
         capacidad: String,
         /// Operación solicitada, p. ej. `tiempo_actual`.
         operacion: String,
+        /// Argumentos de texto serializables (ruta, contenido, URL).
+        argumentos: Vec<String>,
     },
     /// El programa terminó bien.
     Terminado,
@@ -225,7 +228,10 @@ impl MensajeSupervisor {
                 escapar(linea.as_deref().unwrap_or(""))
             ),
             Self::Capacidad { id, resultado } => match resultado {
-                Ok(valor) => format!("capacidad_resultado\t{id}\tok\t{valor}\t"),
+                Ok(valor) => format!(
+                    "capacidad_resultado\t{id}\tok\t{}\t",
+                    escapar(valor)
+                ),
                 Err((categoria, mensaje)) => format!(
                     "capacidad_resultado\t{id}\terror\t{}\t{}",
                     escapar(categoria),
@@ -271,7 +277,7 @@ impl MensajeSupervisor {
                 exigir_campos(&campos, 5, "capacidad_resultado")?;
                 let id = numero(&campos[1], "id")?;
                 let resultado = match campos[2].as_str() {
-                    "ok" => Ok(numero(&campos[3], "valor")?),
+                    "ok" => Ok(campos[3].clone()),
                     "error" => Err((campos[3].clone(), campos[4].clone())),
                     otro => {
                         return Err(invalido(format!(
@@ -299,11 +305,20 @@ impl MensajeTrabajador {
                 id,
                 capacidad,
                 operacion,
-            } => format!(
-                "capacidad\t{id}\t{}\t{}",
-                escapar(capacidad),
-                escapar(operacion)
-            ),
+                argumentos,
+            } => {
+                let mut salida = format!(
+                    "capacidad\t{id}\t{}\t{}\t{}",
+                    escapar(capacidad),
+                    escapar(operacion),
+                    argumentos.len()
+                );
+                for argumento in argumentos {
+                    salida.push('\t');
+                    salida.push_str(&escapar(argumento));
+                }
+                salida
+            }
             Self::Terminado => "terminado".to_string(),
             Self::Error {
                 categoria,
@@ -343,11 +358,20 @@ impl MensajeTrabajador {
                 })
             }
             Some("capacidad") => {
-                exigir_campos(&campos, 4, "capacidad")?;
+                if campos.len() < 5 {
+                    return Err(invalido("mensaje «capacidad» con campos de menos"));
+                }
+                let cantidad: usize = numero(&campos[4], "argumentos")?;
+                if cantidad > 8 || campos.len() != 5 + cantidad {
+                    return Err(invalido(
+                        "mensaje «capacidad» con número de argumentos inválido",
+                    ));
+                }
                 Ok(Self::Capacidad {
                     id: numero(&campos[1], "id")?,
                     capacidad: campos[2].clone(),
                     operacion: campos[3].clone(),
+                    argumentos: campos[5..].to_vec(),
                 })
             }
             Some("terminado") => {

@@ -8,7 +8,7 @@
 - **Autor del lenguaje:** A. Vambella Dev
 - **Backend:** generación de código Rust seguro compilado con `rustc` (Etapa 4); LLVM queda como posibilidad futura
 
-> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 5 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas en Linux: especificación formal, frontend seguro, runtime intérprete, backend con CLI y Zor Shield (`zorc` 0.5.0, especificación 3.0.0). Zor Shield es separación de proceso con broker de capacidades, IPC validado y límites del supervisor (`zorc ejecutar --aislado`); **no** es aislamiento fuerte del sistema operativo en ninguna plataforma todavía, y un ejecutable generado corre con los permisos del usuario. Nada de esto está auditado. Véase [docs/ETAPA_5.md](docs/ETAPA_5.md).
+> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 6 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas en Linux, con parciales explícitos en la Etapa 6: especificación formal, frontend seguro, runtime intérprete, backend con CLI, Zor Shield y biblioteca/cadena de suministro (`zorc` 0.6.0, especificación 3.0.0). Hay archivos delimitados por raíz declarada, HTTP en claro a destinos declarados, paquetes locales con `zor.lock` y SBOM; **no** hay TLS (`https://` se rechaza de forma cerrada), ni criptografía de alto nivel, ni firmas, porque el proyecto mantiene cero dependencias externas en esta etapa. Zor Shield es separación de proceso con broker de capacidades, IPC validado y límites del supervisor (`zorc ejecutar --aislado`); **no** es aislamiento fuerte del sistema operativo en ninguna plataforma todavía, y un ejecutable generado corre con los permisos del usuario. Nada de esto está auditado. Véase [docs/ETAPA_6.md](docs/ETAPA_6.md).
 
 ## Objetivos
 
@@ -53,16 +53,21 @@ zorc nuevo mi_proyecto
 zorc compilar mi_archivo.zor [-o salida] [--emitir-rust ruta]
 zorc ejecutar mi_archivo.zor
 zorc ejecutar --aislado mi_archivo.zor [--conceder capacidad]...
+zorc paquetes bloquear|verificar|sbom [directorio]
+zorc sbom
 zorc --version
 ```
 
-Implementados en las Etapas 4 y 5 (véanse
-[docs/ETAPA_4.md](docs/ETAPA_4.md) y [docs/ETAPA_5.md](docs/ETAPA_5.md)).
+Implementados en las Etapas 4, 5 y 6 (véanse
+[docs/ETAPA_4.md](docs/ETAPA_4.md), [docs/ETAPA_5.md](docs/ETAPA_5.md)
+y [docs/ETAPA_6.md](docs/ETAPA_6.md)).
 `compilar` genera Rust seguro y lo compila con `rustc`; `ejecutar`
 interpreta con el runtime, y con `--aislado` corre en un proceso
 hijo separado con broker y límites del supervisor (no un sandbox
 fuerte del SO). Las capacidades se declaran en `manifiesto.zor` y se
 conceden solo con `--conceder <capacidad>`; declarar no concede.
+`paquetes` gestiona dependencias locales con `zor.lock` (sin
+registro remoto) y `sbom` emite el SBOM CycloneDX de `zorc`.
 
 ## Principios de precisión
 

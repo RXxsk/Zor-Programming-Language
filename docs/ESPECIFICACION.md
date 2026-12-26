@@ -611,7 +611,9 @@ El manifiesto es un archivo `manifiesto.zor` junto al programa
 principal, con la misma indentación de cuatro espacios. Su gramática:
 
 ```ebnf
-manifiesto   ::= "aplicacion" CADENA { modulo }
+manifiesto   ::= "aplicacion" CADENA { modulo } { dependencia }
+dependencia  ::= "dependencia" IDENTIFICADOR "en" CADENA
+                 "version" CADENA   (* Etapa 6, nivel superior *)
 modulo       ::= "modulo" IDENTIFICADOR BLOQUE_MANIFIESTO
 BLOQUE_MANIFIESTO ::= { linea_manifiesto }
 linea_manifiesto
@@ -656,6 +658,16 @@ Reglas:
   fallo contenido del módulo (sección 12), observable y determinista.
 - El manifiesto no contiene secretos ni credenciales; esos viven en los
   almacenes del sistema operativo.
+- **Dependencias locales (Etapa 6):** una línea de nivel superior
+  `dependencia saludo en "paquetes/saludo" version "0.1.0"` declara un
+  paquete local por ruta relativa dentro del proyecto. No hay registro
+  remoto ni descarga en esta etapa. `zorc paquetes bloquear` genera
+  `zor.lock` con nombre, procedencia (ruta), versión y hash de contenido
+  de cada dependencia; `ejecutar` y `compilar` exigen un `zor.lock`
+  íntegro si hay dependencias declaradas, y un hash distinto es error
+  sin ejecutar nada. El hash es integridad local, no una firma. Las
+  tareas de un paquete todavía no son importables desde el programa:
+  el gestor bloquea, verifica e inventaría (SBOM), no enlaza código.
 
 ## 12. Límites de confianza y módulos aislados
 
@@ -687,6 +699,15 @@ aplicación debe fallar de forma cerrada o pedir confirmación explícita
 según su política; nunca fingir que el sandbox está activo
 ([SEGURIDAD.md](SEGURIDAD.md)).
 
+Aclaración de la Etapa 6: en modo aislado, `archivos.leer`,
+`archivos.escribir` y `red.conectar` los atiende el broker en el
+proceso supervisor y el trabajador nunca toca el sistema de archivos
+ni abre sockets; por eso una capacidad efectiva de red ya no bloquea
+la ejecución aislada por sí sola. Cámara, micrófono y `proceso.crear`
+siguen exigiendo controles del SO y fallan de forma cerrada. La
+mediación del broker es separación de proceso con política, no un
+sandbox del sistema operativo.
+
 ### 12.3 Comunicación entre módulos
 
 - Los módulos se comunican solo por mensajes tipados. Un mensaje es un
@@ -717,11 +738,38 @@ usan:
 | `longitud` | `longitud(prestar Texto o Lista o Mapa) -> Entero` | Caracteres Unicode en `Texto`; elementos en colecciones |
 | `rango` | `rango(Entero, Entero) -> Lista` de `Entero` | Desde el primero, sin incluir el segundo; vacío si el primero no es menor |
 | `tiempo_actual` | `-> Entero` | Requiere `tiempo.consultar`; milisegundos Unix |
+| `esperar` | `esperar(Entero) -> Nulo` | Etapa 6. Requiere `tiempo.consultar`; milisegundos entre 0 y 60000, fuera de rango error `limite` |
+| `agregar` | `agregar(Lista, valor) -> Lista` | Etapa 6. Sin capacidad: devuelve una lista nueva, no muta la original; límite de 1 000 000 de elementos |
+| `contiene` | `contiene(Lista, valor) -> Booleano` o `contiene(Texto, Texto) -> Booleano` | Etapa 6. Sin capacidad: pertenencia por igualdad de valor (§5.2) o subcadena |
+| `leer_archivo` | `leer_archivo(Texto) -> Texto` | Etapa 6. Requiere `archivos.leer en "<raíz>"` declarada y concedida |
+| `escribir_archivo` | `escribir_archivo(Texto, Texto) -> Nulo` | Etapa 6. Requiere `archivos.escribir en "<raíz>"` declarada y concedida |
+| `http_obtener` | `http_obtener(Texto) -> Texto` | Etapa 6. Requiere `red.conectar a "<destino>"` declarada y concedida; solo `http://` |
 
 Toda API de sistema requiere su capacidad, valida entradas, impone
-límites y devuelve errores tipados. Archivos, HTTP, temporizadores y
-criptografía se especifican en la Etapa 6 con bibliotecas revisadas;
-ninguna se inventa aquí.
+límites y devuelve errores tipados.
+
+**Archivos delimitados (Etapa 6).** La ruta del programa es relativa a
+la raíz declarada (`en "..."`, relativa al directorio del proyecto; en
+un ejecutable generado, relativa a su directorio de trabajo). Se
+deniega con error `archivo` cualquier ruta con `..`, absoluta, o cuyo
+destino real —resueltos los enlaces simbólicos— salga de la raíz.
+Leer exige un archivo de texto UTF-8 de hasta 1 000 000 de bytes;
+escribir no crea directorios y el contenido admite el mismo límite
+(error `limite`). La misma delimitación aplican el runtime, el broker
+de Zor Shield y el ejecutable generado.
+
+**HTTP (Etapa 6).** `http_obtener` hace un GET solo a un destino
+declarado (`a "host"` o `a "host:puerto"`), con timeout de 5 s, cuerpo
+de hasta 1 000 000 de bytes y redirecciones rechazadas (nunca se sigue
+a un destino no declarado). Solo se admite `http://` en claro:
+`https://` se rechaza de forma cerrada con error `red` porque esta
+etapa no incluye TLS de una biblioteca revisada y no lo implementa a
+mano. No hay criptografía de alto nivel en la biblioteca en esta
+etapa, por la misma razón.
+
+**Concurrencia.** `en paralelo`/`hilo` (§10) y `esperar` cubren la
+biblioteca de concurrencia de esta etapa; los canales con transferencia
+de propiedad siguen previstos pero no implementados.
 
 ## 14. Decisiones de esta especificación
 

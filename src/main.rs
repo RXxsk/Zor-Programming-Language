@@ -1,7 +1,7 @@
-//! Punto de entrada de la CLI `zorc` (Etapa 5).
+//! Punto de entrada de la CLI `zorc` (Etapa 6).
 //!
-//! Comandos: `nuevo`, `compilar`, `ejecutar`, `--version` y
-//! `--help`. `compilar` analiza con el frontend, genera Rust seguro
+//! Comandos: `nuevo`, `compilar`, `ejecutar`, `paquetes`, `sbom`,
+//! `--version` y `--help`. `compilar` analiza con el frontend, genera Rust seguro
 //! ([`zorc::codegen`]) y lo compila invocando `rustc` con argumentos
 //! separados, nunca con concatenación de shell. `ejecutar`
 //! interpreta el programa con el runtime de la Etapa 3, sin
@@ -75,6 +75,12 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "nuevo" => comando_nuevo(resto),
+        "paquetes" => comando_paquetes(resto),
+        "sbom" if resto.is_empty() => {
+            println!("{}", zorc::paquetes::sbom_zorc());
+            ExitCode::SUCCESS
+        }
+        "sbom" => error_uso("sbom no admite argumentos"),
         "compilar" => comando_compilar(resto),
         "ejecutar" => comando_ejecutar(resto),
         "--version" | "-V" | "--help" | "-h" | "ayuda" => {
@@ -176,7 +182,9 @@ fn analizar_opciones(
 
 /// Lee el programa y su manifiesto: el indicado con `--manifiesto`
 /// o, si existe, el `manifiesto.zor` junto al archivo.
-fn leer_programa(opciones: &OpcionesCli) -> Result<(PathBuf, String, Option<String>), ExitCode> {
+fn leer_programa(
+    opciones: &OpcionesCli,
+) -> Result<(PathBuf, String, Option<String>, Option<PathBuf>), ExitCode> {
     let archivo = opciones.archivo.clone().expect("comprobado en opciones");
     if archivo.extension() != Some(std::ffi::OsStr::new("zor")) {
         return Err(error_uso(&format!(
@@ -196,8 +204,8 @@ fn leer_programa(opciones: &OpcionesCli) -> Result<(PathBuf, String, Option<Stri
             None
         }
     };
-    let manifiesto = match ruta_manifiesto {
-        Some(ruta) => Some(fs::read_to_string(&ruta).map_err(|fallo| {
+    let manifiesto = match &ruta_manifiesto {
+        Some(ruta) => Some(fs::read_to_string(ruta).map_err(|fallo| {
             error(&format!(
                 "no se pudo leer el manifiesto {}: {fallo}",
                 ruta.display()
@@ -205,7 +213,7 @@ fn leer_programa(opciones: &OpcionesCli) -> Result<(PathBuf, String, Option<Stri
         })?),
         None => None,
     };
-    Ok((archivo, fuente, manifiesto))
+    Ok((archivo, fuente, manifiesto, ruta_manifiesto))
 }
 
 fn mostrar_diagnosticos(archivo: &Path, diagnosticos: &[zorc::ast::Diagnostico]) {
@@ -275,24 +283,79 @@ fn escribir_sin_sobrescribir(ruta: &Path, contenido: &str) -> std::io::Result<()
     archivo.write_all(contenido.as_bytes())
 }
 
+/// Directorio base del proyecto: el del manifiesto si lo hay, si no
+/// el del archivo. Las raíces `en "..."` y las dependencias locales
+/// se resuelven relativas a él.
+fn directorio_base(archivo: &Path, ruta_manifiesto: Option<&Path>) -> PathBuf {
+    let referencia = ruta_manifiesto.unwrap_or(archivo);
+    match referencia.parent() {
+        Some(padre) if !padre.as_os_str().is_empty() => padre.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
+/// Verificación de integridad al usar (Etapa 6): si el manifiesto
+/// declara dependencias locales, debe existir un `zor.lock` junto
+/// al manifiesto y su contenido debe coincidir; si no, no se
+/// ejecuta ni se compila nada.
+fn verificar_bloqueo_si_aplica(base: &Path, manifiesto: Option<&str>) -> Result<(), ExitCode> {
+    let Some(texto) = manifiesto else {
+        return Ok(());
+    };
+    let analizado = zorc::capabilities::analizar_manifiesto(texto).map_err(|diagnosticos| {
+        for diagnostico in &diagnosticos {
+            eprintln!(
+                "manifiesto.zor:{}: [{}] {}",
+                diagnostico.posicion, diagnostico.categoria, diagnostico.mensaje
+            );
+        }
+        ExitCode::from(1)
+    })?;
+    if analizado.dependencias.is_empty() {
+        return Ok(());
+    }
+    let ruta_bloqueo = base.join("zor.lock");
+    let bloqueo = fs::read_to_string(&ruta_bloqueo).map_err(|_| {
+        error(&format!(
+            "el manifiesto declara dependencias locales y falta {}: genera el bloqueo con «zorc paquetes bloquear»",
+            ruta_bloqueo.display()
+        ))
+    })?;
+    zorc::paquetes::verificar_bloqueo(base, &analizado, &bloqueo)
+        .map(|_| ())
+        .map_err(|mensaje| error(&mensaje))
+}
+
 fn comando_ejecutar(argumentos: &[String]) -> ExitCode {
     let opciones = match analizar_opciones(argumentos, false) {
         Ok(opciones) => opciones,
         Err(codigo) => return codigo,
     };
-    let (archivo, fuente, manifiesto) = match leer_programa(&opciones) {
+    let (archivo, fuente, manifiesto, ruta_manifiesto) = match leer_programa(&opciones) {
         Ok(datos) => datos,
         Err(codigo) => return codigo,
     };
+    let base = directorio_base(&archivo, ruta_manifiesto.as_deref());
+    if let Err(codigo) = verificar_bloqueo_si_aplica(&base, manifiesto.as_deref()) {
+        return codigo;
+    }
     if opciones.aislado || opciones.exigir_aislamiento_fuerte || opciones.limite_tiempo_ms.is_some()
     {
-        return comando_ejecutar_aislado(&opciones, &archivo, &fuente, manifiesto.as_deref());
+        return comando_ejecutar_aislado(
+            &opciones,
+            &archivo,
+            &fuente,
+            manifiesto.as_deref(),
+            &base,
+        );
     }
     let mut concedidas = CapacidadesConcedidas::ninguna();
     for capacidad in &opciones.concedidas {
         concedidas.conceder(capacidad);
     }
-    let opciones_ejecucion = OpcionesEjecucion::default().con_capacidades(concedidas);
+    let opciones_ejecucion = OpcionesEjecucion::default()
+        .con_capacidades(concedidas)
+        .con_directorio_base(base);
     match ejecutar_con_opciones(&fuente, manifiesto.as_deref(), opciones_ejecucion, Consola) {
         Ok(()) => ExitCode::SUCCESS,
         Err(ErrorPrograma::Compilacion(diagnosticos)) => {
@@ -322,9 +385,11 @@ fn comando_ejecutar_aislado(
     archivo: &Path,
     fuente: &str,
     manifiesto: Option<&str>,
+    base: &Path,
 ) -> ExitCode {
     let mut opciones_aislado =
         OpcionesAislado::default().con_concedidas(opciones.concedidas.clone());
+    opciones_aislado.directorio_base = base.to_path_buf();
     opciones_aislado.exigir_aislamiento_fuerte = opciones.exigir_aislamiento_fuerte;
     if let Some(ms) = opciones.limite_tiempo_ms {
         opciones_aislado = opciones_aislado.con_tiempo_maximo(std::time::Duration::from_millis(ms));
@@ -368,12 +433,116 @@ fn comando_ejecutar_aislado(
     }
 }
 
+/// `paquetes bloquear|verificar|sbom [directorio]`: gestor local de
+/// la Etapa 6. Solo dependencias locales por ruta declaradas en el
+/// manifiesto; sin registro remoto ni descargas.
+fn comando_paquetes(argumentos: &[String]) -> ExitCode {
+    let (accion, directorio) = match argumentos {
+        [accion] => (accion.as_str(), PathBuf::from(".")),
+        [accion, directorio] => (accion.as_str(), PathBuf::from(directorio)),
+        _ => {
+            return error_uso("uso: zorc paquetes bloquear|verificar|sbom [directorio]");
+        }
+    };
+    if !matches!(accion, "bloquear" | "verificar" | "sbom") {
+        return error_uso(&format!(
+            "acción de paquetes desconocida: {accion} (bloquear, verificar o sbom)"
+        ));
+    }
+    let ruta_manifiesto = directorio.join("manifiesto.zor");
+    let texto = match fs::read_to_string(&ruta_manifiesto) {
+        Ok(texto) => texto,
+        Err(fallo) => {
+            return error(&format!(
+                "no se pudo leer {}: {fallo}",
+                ruta_manifiesto.display()
+            ));
+        }
+    };
+    let manifiesto = match zorc::capabilities::analizar_manifiesto(&texto) {
+        Ok(manifiesto) => manifiesto,
+        Err(diagnosticos) => {
+            mostrar_diagnosticos(&ruta_manifiesto, &diagnosticos);
+            return ExitCode::from(1);
+        }
+    };
+    let ruta_bloqueo = directorio.join("zor.lock");
+    match accion {
+        "bloquear" => match zorc::paquetes::generar_bloqueo(&directorio, &manifiesto) {
+            Ok(bloqueo) => match fs::write(&ruta_bloqueo, bloqueo) {
+                Ok(()) => {
+                    println!(
+                        "Bloqueo generado: {} ({} dependencias locales)",
+                        ruta_bloqueo.display(),
+                        manifiesto.dependencias.len()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(fallo) => error(&format!(
+                    "no se pudo escribir {}: {fallo}",
+                    ruta_bloqueo.display()
+                )),
+            },
+            Err(mensaje) => error(&mensaje),
+        },
+        "verificar" => {
+            let Ok(bloqueo) = fs::read_to_string(&ruta_bloqueo) else {
+                return error(&format!(
+                    "falta {}: genera el bloqueo con «zorc paquetes bloquear»",
+                    ruta_bloqueo.display()
+                ));
+            };
+            match zorc::paquetes::verificar_bloqueo(&directorio, &manifiesto, &bloqueo) {
+                Ok(entradas) => {
+                    println!(
+                        "Bloqueo íntegro: {} dependencias verificadas",
+                        entradas.len()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        _ => {
+            // sbom: componentes desde el bloqueo verificado si
+            // existe; si no, desde el contenido actual declarado.
+            let entradas = if ruta_bloqueo.is_file() {
+                let bloqueo = match fs::read_to_string(&ruta_bloqueo) {
+                    Ok(bloqueo) => bloqueo,
+                    Err(fallo) => {
+                        return error(&format!(
+                            "no se pudo leer {}: {fallo}",
+                            ruta_bloqueo.display()
+                        ));
+                    }
+                };
+                match zorc::paquetes::verificar_bloqueo(&directorio, &manifiesto, &bloqueo) {
+                    Ok(entradas) => entradas,
+                    Err(mensaje) => return error(&mensaje),
+                }
+            } else {
+                match zorc::paquetes::generar_bloqueo(&directorio, &manifiesto)
+                    .and_then(|bloqueo| zorc::paquetes::analizar_bloqueo(&bloqueo))
+                {
+                    Ok(entradas) => entradas,
+                    Err(mensaje) => return error(&mensaje),
+                }
+            };
+            println!(
+                "{}",
+                zorc::paquetes::sbom_json(&manifiesto.aplicacion, "0.0.0", &entradas)
+            );
+            ExitCode::SUCCESS
+        }
+    }
+}
+
 fn comando_compilar(argumentos: &[String]) -> ExitCode {
     let opciones = match analizar_opciones(argumentos, true) {
         Ok(opciones) => opciones,
         Err(codigo) => return codigo,
     };
-    let (archivo, fuente, manifiesto) = match leer_programa(&opciones) {
+    let (archivo, fuente, manifiesto, ruta_manifiesto) = match leer_programa(&opciones) {
         Ok(datos) => datos,
         Err(codigo) => return codigo,
     };
@@ -403,6 +572,10 @@ fn comando_compilar(argumentos: &[String]) -> ExitCode {
                 padre.display()
             ));
         }
+    }
+    let base = directorio_base(&archivo, ruta_manifiesto.as_deref());
+    if let Err(codigo) = verificar_bloqueo_si_aplica(&base, manifiesto.as_deref()) {
+        return codigo;
     }
     // Análisis primero: si el frontend rechaza el programa no se
     // genera Rust ni ejecutable.

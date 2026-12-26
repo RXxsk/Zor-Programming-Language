@@ -780,7 +780,18 @@ impl Comprobador {
 
     fn llamada(&mut self, nombre: &str, argumentos: &[Expresion]) {
         // Incorporadas: préstamo de lectura implícito, nunca mueven (§8.4).
-        if matches!(nombre, "longitud" | "rango" | "tiempo_actual") {
+        if matches!(
+            nombre,
+            "longitud"
+                | "rango"
+                | "tiempo_actual"
+                | "leer_archivo"
+                | "escribir_archivo"
+                | "http_obtener"
+                | "esperar"
+                | "agregar"
+                | "contiene"
+        ) {
             for argumento in argumentos {
                 self.expresion(argumento);
             }
@@ -893,6 +904,10 @@ impl Comprobador {
             },
             ClaseExpresion::Llamada { nombre, .. } => match nombre.as_str() {
                 "longitud" | "tiempo_actual" => TipoValor::Simple(Tipo::Entero),
+                "leer_archivo" | "http_obtener" => TipoValor::Simple(Tipo::Texto),
+                "escribir_archivo" | "esperar" => TipoValor::Simple(Tipo::Nulo),
+                "contiene" => TipoValor::Simple(Tipo::Booleano),
+                "agregar" => TipoValor::Lista(None),
                 "rango" => TipoValor::Lista(Some(Box::new(TipoValor::Simple(Tipo::Entero)))),
                 _ => self
                     .tareas

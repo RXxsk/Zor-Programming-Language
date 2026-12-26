@@ -8,8 +8,10 @@
 //! procesos. Declarar no es conceder: la concesión es del entorno de
 //! ejecución y del broker de Zor Shield (Etapa 5), no de este comprobador.
 //!
-//! En el lenguaje actual la única API que exige capacidad es
-//! `tiempo_actual` (`tiempo.consultar`, §13); `mostrar` y `pedir` de la
+//! Las APIs que exigen capacidad son `tiempo_actual`
+//! (`tiempo.consultar`), `leer_archivo` (`archivos.leer`),
+//! `escribir_archivo` (`archivos.escribir`), `http_obtener`
+//! (`red.conectar`) y `esperar` (`tiempo.consultar`), §13; `mostrar` y `pedir` de la
 //! consola del módulo principal no requieren capacidad (§11.1). Como el
 //! lenguaje todavía no declara a qué módulo pertenece el programa
 //! principal, una capacidad se considera declarada si algún módulo del
@@ -82,6 +84,21 @@ pub struct Modulo {
     pub limites: Vec<Limite>,
 }
 
+/// Dependencia local declarada en el manifiesto (Etapa 6).
+///
+/// Gramática: `dependencia nombre en "ruta" version "x.y.z"` en el
+/// nivel superior. Solo paquetes locales por ruta: no hay registro
+/// remoto ni descarga en esta etapa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependencia {
+    /// Nombre del paquete.
+    pub nombre: String,
+    /// Ruta local del paquete, relativa al manifiesto.
+    pub ruta: String,
+    /// Versión declarada del paquete.
+    pub version: String,
+}
+
 /// Manifiesto de capacidades ya analizado y validado.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifiesto {
@@ -89,6 +106,8 @@ pub struct Manifiesto {
     pub aplicacion: String,
     /// Módulos declarados.
     pub modulos: Vec<Modulo>,
+    /// Dependencias locales declaradas (Etapa 6).
+    pub dependencias: Vec<Dependencia>,
 }
 
 impl Manifiesto {
@@ -99,6 +118,23 @@ impl Manifiesto {
             .iter()
             .flat_map(|modulo| &modulo.permisos)
             .any(|permiso| permiso.capacidad == capacidad)
+    }
+
+    /// Restricciones declaradas para una capacidad (`en`/`a`), en
+    /// orden de declaración y sin duplicados.
+    #[must_use]
+    pub fn restricciones(&self, capacidad: &str) -> Vec<String> {
+        let mut salida: Vec<String> = Vec::new();
+        for permiso in self.modulos.iter().flat_map(|m| &m.permisos) {
+            if permiso.capacidad == capacidad {
+                if let Some(restriccion) = &permiso.restriccion {
+                    if !salida.contains(restriccion) {
+                        salida.push(restriccion.clone());
+                    }
+                }
+            }
+        }
+        salida
     }
 }
 
@@ -119,6 +155,7 @@ pub fn analizar_manifiesto(fuente: &str) -> Result<Manifiesto, Vec<Diagnostico>>
     let mut errores = Vec::new();
     let mut aplicacion: Option<String> = None;
     let mut modulos: Vec<Modulo> = Vec::new();
+    let mut dependencias: Vec<Dependencia> = Vec::new();
 
     for (indice, linea_cruda) in fuente.lines().enumerate() {
         let numero = indice + 1;
@@ -155,6 +192,25 @@ pub fn analizar_manifiesto(fuente: &str) -> Result<Manifiesto, Vec<Diagnostico>>
                     )),
                 }
             }
+            (0, Some("dependencia")) => match analizar_dependencia(texto) {
+                Some(dependencia) => {
+                    if dependencias.iter().any(|d| d.nombre == dependencia.nombre) {
+                        errores.push(error(
+                            format!(
+                                "la dependencia «{}» está declarada dos veces",
+                                dependencia.nombre
+                            ),
+                            posicion,
+                        ));
+                    } else {
+                        dependencias.push(dependencia);
+                    }
+                }
+                None => errores.push(error(
+                    "se esperaba: dependencia nombre en \"ruta\" version \"x.y.z\"".to_string(),
+                    posicion,
+                )),
+            },
             (4, Some("modulo")) => {
                 if palabras.len() == 2 {
                     if modulos.iter().any(|m: &Modulo| m.nombre == palabras[1]) {
@@ -223,6 +279,7 @@ pub fn analizar_manifiesto(fuente: &str) -> Result<Manifiesto, Vec<Diagnostico>>
         Ok(Manifiesto {
             aplicacion,
             modulos,
+            dependencias,
         })
     } else {
         Err(errores)
@@ -360,6 +417,38 @@ fn linea_de_modulo(
             posicion,
         )),
     }
+}
+
+/// Analiza `dependencia nombre en "ruta" version "x.y.z"`.
+fn analizar_dependencia(texto: &str) -> Option<Dependencia> {
+    let resto = texto.strip_prefix("dependencia")?.trim();
+    let (nombre, resto) = resto.split_once(char::is_whitespace)?;
+    if nombre.is_empty()
+        || !nombre
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    let resto = resto.trim().strip_prefix("en ")?.trim();
+    let (ruta, resto) = cadena_y_resto(resto)?;
+    let resto = resto.trim().strip_prefix("version ")?.trim();
+    let (version, resto) = cadena_y_resto(resto)?;
+    if !resto.trim().is_empty() || ruta.is_empty() || version.is_empty() {
+        return None;
+    }
+    Some(Dependencia {
+        nombre: nombre.to_string(),
+        ruta,
+        version,
+    })
+}
+
+/// Extrae una cadena entre comillas al principio y devuelve el resto.
+fn cadena_y_resto(texto: &str) -> Option<(String, &str)> {
+    let interior = texto.strip_prefix('"')?;
+    let fin = interior.find('"')?;
+    Some((interior[..fin].to_string(), &interior[fin + 1..]))
 }
 
 /// Extrae el contenido de una cadena entre comillas que ocupa todo el
@@ -536,13 +625,23 @@ fn comprobar_llamada(
     manifiesto: Option<&Manifiesto>,
     errores: &mut Vec<Diagnostico>,
 ) {
-    // Única API con capacidad en el lenguaje actual (§13).
-    if nombre == "tiempo_actual" && !manifiesto.is_some_and(|m| m.declara("tiempo.consultar")) {
-        errores.push(error(
-            "«tiempo_actual» requiere la capacidad tiempo.consultar, no declarada en el manifiesto"
-                .to_string(),
-            posicion,
-        ));
+    // APIs con capacidad de la biblioteca (§13, Etapas 3 y 6).
+    let capacidad = match nombre {
+        "tiempo_actual" | "esperar" => Some("tiempo.consultar"),
+        "leer_archivo" => Some("archivos.leer"),
+        "escribir_archivo" => Some("archivos.escribir"),
+        "http_obtener" => Some("red.conectar"),
+        _ => None,
+    };
+    if let Some(capacidad) = capacidad {
+        if !manifiesto.is_some_and(|m| m.declara(capacidad)) {
+            errores.push(error(
+                format!(
+                    "«{nombre}» requiere la capacidad {capacidad}, no declarada en el manifiesto"
+                ),
+                posicion,
+            ));
+        }
     }
 }
 

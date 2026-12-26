@@ -1090,6 +1090,122 @@ impl Comprobador {
                 }
                 return TipoValor::Lista(Some(Box::new(TipoValor::Simple(Tipo::Entero))));
             }
+            "leer_archivo" | "http_obtener" => {
+                if argumentos.len() != 1 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        format!("«{nombre}» recibe exactamente un argumento"),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if !matches!(tipo.simple(), Some(Tipo::Texto))
+                        && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«{nombre}» exige Texto y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Texto);
+            }
+            "escribir_archivo" => {
+                if argumentos.len() != 2 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«escribir_archivo» recibe exactamente dos argumentos".to_string(),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if !matches!(tipo.simple(), Some(Tipo::Texto))
+                        && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«escribir_archivo» exige Texto y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Nulo);
+            }
+            "esperar" => {
+                if argumentos.len() != 1 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«esperar» recibe exactamente un argumento".to_string(),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if !matches!(
+                        tipo,
+                        TipoValor::Simple(Tipo::Entero) | TipoValor::Desconocido
+                    ) {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«esperar» exige Entero y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Nulo);
+            }
+            "agregar" => {
+                if argumentos.len() != 2 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«agregar» recibe exactamente dos argumentos".to_string(),
+                        posicion,
+                    );
+                }
+                let mut tipo_lista = TipoValor::Desconocido;
+                for (indice, argumento) in argumentos.iter().enumerate() {
+                    let tipo = self.expresion(argumento, None);
+                    if indice == 0 {
+                        if !matches!(tipo, TipoValor::Lista(_))
+                            && !matches!(tipo, TipoValor::Desconocido)
+                        {
+                            self.error(
+                                CategoriaError::Tipos,
+                                format!("«agregar» exige Lista y esto es {}", tipo.nombre()),
+                                argumento.posicion,
+                            );
+                        }
+                        tipo_lista = tipo;
+                    }
+                }
+                return tipo_lista;
+            }
+            "contiene" => {
+                if argumentos.len() != 2 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«contiene» recibe exactamente dos argumentos".to_string(),
+                        posicion,
+                    );
+                }
+                for (indice, argumento) in argumentos.iter().enumerate() {
+                    let tipo = self.expresion(argumento, None);
+                    if indice == 0
+                        && !matches!(tipo.simple(), Some(Tipo::Texto | Tipo::Lista))
+                        && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«contiene» exige Texto o Lista y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Booleano);
+            }
             "tiempo_actual" => {
                 if !argumentos.is_empty() {
                     self.error(

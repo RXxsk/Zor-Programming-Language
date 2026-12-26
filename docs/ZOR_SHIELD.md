@@ -1,10 +1,11 @@
 # Zor Shield: aislamiento y capacidades
 
-**Estado (Etapa 5, `zorc` 0.5.0):** implementado y probado en Linux
+**Estado (Etapas 5–6, `zorc` 0.6.0):** implementado y probado en Linux
 como separación de proceso con broker de capacidades, IPC validado
 y límites del supervisor. **No** es aislamiento fuerte del sistema
 operativo en ninguna plataforma todavía y **no** está auditado.
-Detalle honesto de qué hay y qué no: [ETAPA_5.md](ETAPA_5.md).
+Detalle honesto de qué hay y qué no: [ETAPA_5.md](ETAPA_5.md) y
+[ETAPA_6.md](ETAPA_6.md).
 
 ## Diseño
 
@@ -24,10 +25,13 @@ privilegio. Sus componentes:
 - **Broker de capacidades**: vive en el supervisor y atiende o
   deniega cada operación con capacidad una a una. Denegación por
   defecto: solo se atiende lo que la política efectiva permite y
-  cuya API existe. Hoy eso es únicamente `tiempo_actual`
-  (`tiempo.consultar`); archivos, red, cámara, micrófono, pantalla y
-  `proceso.crear` se deniegan aunque se declaren y concedan, hasta
-  que su API llegue (Etapa 6).
+  cuya API existe. Desde la Etapa 6 atiende `tiempo_actual` y
+  `esperar` (`tiempo.consultar`), `leer_archivo`/`escribir_archivo`
+  delimitados por la raíz declarada y `http_obtener` solo a destinos
+  declarados (HTTP en claro; `https://` se rechaza sin TLS). El hijo
+  nunca toca el sistema de archivos ni abre sockets. Cámara,
+  micrófono, pantalla y `proceso.crear` se siguen denegando aunque
+  se declaren y concedan.
 - **IPC tipado, validado y limitado**: marcos con longitud acotada,
   mensajes tipados sin canal de comandos ni de handles, validación
   estricta de cada marco, límites de tamaño, número y ritmo. Solo

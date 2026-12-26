@@ -56,13 +56,22 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Degradación segura si el sandbox no está disponible.
 
 ## Etapa 6 — Biblioteca y cadena de suministro
-- [ ] Archivos con permisos y rutas delimitadas.
-- [ ] HTTP con TLS, timeout y límites.
-- [ ] Tiempo, colecciones y concurrencia.
+- [x] Archivos con permisos y rutas delimitadas.
+- [ ] HTTP con TLS, timeout y límites. (Parcial: HTTP en claro con
+  timeout, límites y destinos declarados; sin TLS —`https://` se
+  rechaza de forma cerrada— hasta introducir una biblioteca revisada.
+  Véase docs/ETAPA_6.md.)
+- [ ] Tiempo, colecciones y concurrencia. (Parcial: `esperar`,
+  `agregar` y `contiene` añadidos sobre `en paralelo`/`hilo`; los
+  canales con transferencia de propiedad siguen sin implementar.)
 - [ ] Criptografía de alto nivel mediante bibliotecas revisadas.
-- [ ] Gestor de paquetes, lockfile, hashes y procedencia.
-- [ ] Firmas de paquetes/actualizaciones y SBOM.
-- [ ] Auditoría de dependencias.
+  (Sin implementar: cero dependencias externas en esta etapa; no se
+  implementan primitivas a mano como seguridad.)
+- [x] Gestor de paquetes, lockfile, hashes y procedencia.
+- [ ] Firmas de paquetes/actualizaciones y SBOM. (Parcial: SBOM
+  CycloneDX de `zorc` y del proyecto implementado; firmas no, sin
+  biblioteca revisada. Un hash no es una firma.)
+- [x] Auditoría de dependencias.
 
 ## Etapa 7 — Calidad y auditoría
 - [ ] Fuzzing de lexer, parser, runtime, deserialización e IPC.

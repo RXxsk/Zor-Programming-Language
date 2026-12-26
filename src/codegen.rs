@@ -33,6 +33,11 @@ pub struct OpcionesGeneracion {
     /// `tiempo_actual` falla en ejecución con error `capacidad`. La
     /// CLI concede solo lo que se le pide con `--conceder`.
     pub capacidades_concedidas: BTreeSet<String>,
+    /// Manifiesto analizado: de él salen las raíces `en "..."` y
+    /// destinos `a "..."` que el ejecutable embebe (Etapa 6). Sin
+    /// manifiesto no hay raíces ni destinos: archivos y red se
+    /// deniegan aunque se concedan.
+    pub manifiesto: Option<crate::capabilities::Manifiesto>,
 }
 
 impl OpcionesGeneracion {
@@ -40,6 +45,13 @@ impl OpcionesGeneracion {
     #[must_use]
     pub fn con_capacidades(mut self, capacidades: BTreeSet<String>) -> Self {
         self.capacidades_concedidas = capacidades;
+        self
+    }
+
+    /// Opciones con el manifiesto analizado del proyecto.
+    #[must_use]
+    pub fn con_manifiesto(mut self, manifiesto: crate::capabilities::Manifiesto) -> Self {
+        self.manifiesto = Some(manifiesto);
         self
     }
 }
@@ -77,7 +89,39 @@ pub fn generar(programa: &Programa, opciones: &OpcionesGeneracion) -> String {
     let mut salida = String::new();
     salida.push_str(PLANTILLA_RUNTIME);
     let cap_tiempo = opciones.capacidades_concedidas.contains("tiempo.consultar");
-    let _ = writeln!(salida, "const CAP_TIEMPO_CONSULTAR: bool = {cap_tiempo};\n");
+    let _ = writeln!(salida, "const CAP_TIEMPO_CONSULTAR: bool = {cap_tiempo};");
+    // Política de biblioteca Etapa 6 embebida: efectivo =
+    // declarado en el manifiesto ∩ concedido al compilar. Las
+    // raíces relativas se resuelven contra el directorio de
+    // trabajo del ejecutable al correr.
+    for (capacidad, nombre_cap, nombre_lista) in [
+        ("archivos.leer", "CAP_ARCHIVOS_LEER", "RAICES_LEER"),
+        (
+            "archivos.escribir",
+            "CAP_ARCHIVOS_ESCRIBIR",
+            "RAICES_ESCRIBIR",
+        ),
+        ("red.conectar", "CAP_RED_CONECTAR", "DESTINOS_RED"),
+    ] {
+        let declarado = opciones
+            .manifiesto
+            .as_ref()
+            .is_some_and(|manifiesto| manifiesto.declara(capacidad));
+        let efectiva = declarado && opciones.capacidades_concedidas.contains(capacidad);
+        let restricciones = opciones
+            .manifiesto
+            .as_ref()
+            .map(|manifiesto| manifiesto.restricciones(capacidad))
+            .unwrap_or_default();
+        let lista = restricciones
+            .iter()
+            .map(|restriccion| format!("{restriccion:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _ = writeln!(salida, "const {nombre_cap}: bool = {efectiva};");
+        let _ = writeln!(salida, "const {nombre_lista}: &[&str] = &[{lista}];");
+    }
+    salida.push('\n');
     for elemento in &programa.elementos {
         if let Elemento::Tarea(tarea) = elemento {
             salida.push_str(&generador.tarea(tarea));
@@ -102,6 +146,13 @@ pub fn generar_desde_fuente(
     opciones: &OpcionesGeneracion,
 ) -> Result<String, Vec<Diagnostico>> {
     let programa = crate::analizar_con_manifiesto(fuente, manifiesto)?;
+    if opciones.manifiesto.is_none() {
+        if let Some(texto) = manifiesto {
+            let analizado = crate::capabilities::analizar_manifiesto(texto)?;
+            let opciones = opciones.clone().con_manifiesto(analizado);
+            return Ok(generar(&programa, &opciones));
+        }
+    }
     Ok(generar(&programa, opciones))
 }
 
@@ -795,6 +846,27 @@ impl Generador {
                 }
                 _ => format!(
                     "return Err(Error::nuevo(\"tipos\", \"«rango» recibe exactamente dos argumentos\").en({pos}))"
+                ),
+            },
+            "leer_archivo" | "http_obtener" | "esperar" => match argumentos {
+                [argumento] => {
+                    let valor = self.lectura(argumento, entorno);
+                    format!("Transito::Propio({nombre}_val(&{valor}, {pos})?)")
+                }
+                _ => format!(
+                    "return Err(Error::nuevo(\"tipos\", \"«{nombre}» recibe exactamente un argumento\").en({pos}))"
+                ),
+            },
+            "escribir_archivo" | "agregar" | "contiene" => match argumentos {
+                [primero, segundo] => {
+                    let uno = self.lectura(primero, entorno);
+                    let dos = self.lectura(segundo, entorno);
+                    format!(
+                        "{{ let uno = {uno}; let dos = {dos}; Transito::Propio({nombre}_val(&uno, &dos, {pos})?) }}"
+                    )
+                }
+                _ => format!(
+                    "return Err(Error::nuevo(\"tipos\", \"«{nombre}» recibe exactamente dos argumentos\").en({pos}))"
                 ),
             },
             "tiempo_actual" => {
@@ -1558,6 +1630,415 @@ fn tiempo_actual_val(posicion: (usize, usize)) -> Resultado<Val> {
     Ok(Val::Entero(
         i64::try_from(ahora.as_millis()).unwrap_or(i64::MAX),
     ))
+}
+
+fn texto_de(valor: &Val, nombre: &str, posicion: (usize, usize)) -> Resultado<String> {
+    match valor {
+        Val::Texto(texto) => Ok(texto.clone()),
+        otro => Err(Error::nuevo(
+            "tipos",
+            format!("«{nombre}» exige Texto y esto es {}", otro.nombre_tipo()),
+        )
+        .en(posicion)),
+    }
+}
+
+fn esperar_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    if !CAP_TIEMPO_CONSULTAR {
+        return Err(Error::nuevo(
+            "capacidad",
+            "«esperar» requiere la capacidad tiempo.consultar, no concedida",
+        )
+        .en(posicion));
+    }
+    let Val::Entero(milisegundos) = valor else {
+        return Err(Error::nuevo(
+            "tipos",
+            format!("«esperar» exige Entero y esto es {}", valor.nombre_tipo()),
+        )
+        .en(posicion));
+    };
+    if !(0..=60_000).contains(milisegundos) {
+        return Err(Error::nuevo(
+            "limite",
+            "«esperar» admite entre 0 y 60000 milisegundos",
+        )
+        .en(posicion));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(
+        u64::try_from(*milisegundos).unwrap_or(0),
+    ));
+    Ok(Val::Nulo)
+}
+
+fn agregar_val(lista: &Val, valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    let Val::Lista(elementos) = lista else {
+        return Err(Error::nuevo(
+            "tipos",
+            format!("«agregar» exige Lista y esto es {}", lista.nombre_tipo()),
+        )
+        .en(posicion));
+    };
+    if elementos.len() >= 1_000_000 {
+        return Err(Error::nuevo(
+            "limite",
+            "«agregar» superaría el límite de elementos de una lista",
+        )
+        .en(posicion));
+    }
+    let mut nuevos = elementos.clone();
+    nuevos.push(valor.clone());
+    Ok(Val::Lista(nuevos))
+}
+
+fn contiene_val(coleccion: &Val, valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    let contiene = match coleccion {
+        Val::Lista(elementos) => elementos.iter().any(|elemento| elemento == valor),
+        Val::Texto(texto) => match valor {
+            Val::Texto(busca) => texto.contains(busca.as_str()),
+            _ => {
+                return Err(Error::nuevo(
+                    "tipos",
+                    "«contiene» sobre Texto exige un Texto a buscar",
+                )
+                .en(posicion));
+            }
+        },
+        otro => {
+            return Err(Error::nuevo(
+                "tipos",
+                format!(
+                    "«contiene» exige Texto o Lista y esto es {}",
+                    otro.nombre_tipo()
+                ),
+            )
+            .en(posicion));
+        }
+    };
+    Ok(Val::Booleano(contiene))
+}
+
+// Archivos delimitados y HTTP de la Etapa 6: misma política que el
+// intérprete y el broker. Las raíces relativas se resuelven contra
+// el directorio de trabajo del ejecutable. Sin TLS: https se
+// rechaza de forma cerrada.
+const LIMITE_BYTES_ARCHIVO: u64 = 1_000_000;
+const LIMITE_BYTES_HTTP: usize = 1_000_000;
+
+fn ruta_delimitada(
+    raices: &[&str],
+    ruta: &str,
+    para_escribir: bool,
+    posicion: (usize, usize),
+) -> Resultado<std::path::PathBuf> {
+    use std::path::{Component, Path, PathBuf};
+    let pedida = Path::new(ruta);
+    if ruta.is_empty()
+        || pedida.components().any(|componente| {
+            matches!(
+                componente,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err(Error::nuevo(
+            "archivo",
+            format!("ruta no permitida fuera de la raíz declarada: «{ruta}»"),
+        )
+        .en(posicion));
+    }
+    let base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let mut ultimo = String::from("ninguna raíz declarada contiene la ruta");
+    for raiz_declarada in raices {
+        let raiz = if Path::new(raiz_declarada).is_absolute() {
+            PathBuf::from(raiz_declarada)
+        } else {
+            base.join(raiz_declarada)
+        };
+        let Ok(raiz_real) = raiz.canonicalize() else {
+            ultimo = format!("la raíz declarada «{raiz_declarada}» no existe");
+            continue;
+        };
+        if !raiz_real.is_dir() {
+            ultimo = format!("la raíz declarada «{raiz_declarada}» no es un directorio");
+            continue;
+        }
+        let destino = raiz_real.join(pedida);
+        let real = if destino.exists() || destino.symlink_metadata().is_ok() {
+            destino.canonicalize()
+        } else if para_escribir {
+            match destino.parent() {
+                Some(padre) => padre
+                    .canonicalize()
+                    .map(|padre_real| padre_real.join(destino.file_name().unwrap_or_default())),
+                None => destino.canonicalize(),
+            }
+        } else {
+            destino.canonicalize()
+        };
+        match real {
+            Ok(real) if real.starts_with(&raiz_real) => return Ok(real),
+            Ok(_) => {
+                return Err(Error::nuevo(
+                    "archivo",
+                    format!("la ruta «{ruta}» sale de la raíz declarada «{raiz_declarada}»"),
+                )
+                .en(posicion));
+            }
+            Err(fallo) => ultimo = format!("no se pudo resolver «{ruta}»: {fallo}"),
+        }
+    }
+    Err(Error::nuevo("archivo", ultimo).en(posicion))
+}
+
+fn leer_archivo_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    if !CAP_ARCHIVOS_LEER {
+        return Err(Error::nuevo(
+            "capacidad",
+            "«leer_archivo» requiere la capacidad archivos.leer declarada y concedida",
+        )
+        .en(posicion));
+    }
+    let ruta = texto_de(valor, "leer_archivo", posicion)?;
+    let real = ruta_delimitada(RAICES_LEER, &ruta, false, posicion)?;
+    let metadatos = std::fs::metadata(&real).map_err(|fallo| {
+        Error::nuevo("archivo", format!("no se pudo leer «{ruta}»: {fallo}")).en(posicion)
+    })?;
+    if !metadatos.is_file() {
+        return Err(
+            Error::nuevo("archivo", format!("«{ruta}» no es un archivo")).en(posicion)
+        );
+    }
+    if metadatos.len() > LIMITE_BYTES_ARCHIVO {
+        return Err(Error::nuevo(
+            "limite",
+            format!("«{ruta}» supera el límite de {LIMITE_BYTES_ARCHIVO} bytes"),
+        )
+        .en(posicion));
+    }
+    let contenido = std::fs::read_to_string(&real).map_err(|fallo| {
+        Error::nuevo(
+            "archivo",
+            format!("no se pudo leer «{ruta}» como texto UTF-8: {fallo}"),
+        )
+        .en(posicion)
+    })?;
+    Ok(Val::Texto(contenido))
+}
+
+fn escribir_archivo_val(
+    ruta_valor: &Val,
+    contenido_valor: &Val,
+    posicion: (usize, usize),
+) -> Resultado<Val> {
+    if !CAP_ARCHIVOS_ESCRIBIR {
+        return Err(Error::nuevo(
+            "capacidad",
+            "«escribir_archivo» requiere la capacidad archivos.escribir declarada y concedida",
+        )
+        .en(posicion));
+    }
+    let ruta = texto_de(ruta_valor, "escribir_archivo", posicion)?;
+    let contenido = texto_de(contenido_valor, "escribir_archivo", posicion)?;
+    if contenido.len() as u64 > LIMITE_BYTES_ARCHIVO {
+        return Err(Error::nuevo(
+            "limite",
+            format!("el contenido supera el límite de {LIMITE_BYTES_ARCHIVO} bytes"),
+        )
+        .en(posicion));
+    }
+    let real = ruta_delimitada(RAICES_ESCRIBIR, &ruta, true, posicion)?;
+    if real.is_dir() {
+        return Err(
+            Error::nuevo("archivo", format!("«{ruta}» es un directorio")).en(posicion)
+        );
+    }
+    std::fs::write(&real, contenido).map_err(|fallo| {
+        Error::nuevo("archivo", format!("no se pudo escribir «{ruta}»: {fallo}")).en(posicion)
+    })?;
+    Ok(Val::Nulo)
+}
+
+fn http_obtener_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    use std::io::{Read as _, Write as _};
+    if !CAP_RED_CONECTAR {
+        return Err(Error::nuevo(
+            "capacidad",
+            "«http_obtener» requiere la capacidad red.conectar declarada y concedida",
+        )
+        .en(posicion));
+    }
+    let url = texto_de(valor, "http_obtener", posicion)?;
+    let error_red = |mensaje: String| Error::nuevo("red", mensaje).en(posicion);
+    if url.to_ascii_lowercase().starts_with("https://") {
+        return Err(error_red(
+            "https no está disponible: zorc no incluye TLS en esta etapa y no lo implementa a mano; se rechaza de forma cerrada"
+                .to_string(),
+        ));
+    }
+    let Some(resto) = url.strip_prefix("http://") else {
+        return Err(error_red(format!(
+            "solo se admite http:// en esta etapa: «{url}»"
+        )));
+    };
+    if resto.contains('@') || resto.chars().any(char::is_whitespace) {
+        return Err(error_red(format!("URL no admitida: «{url}»")));
+    }
+    let (autoridad, camino) = match resto.find('/') {
+        Some(indice) => (&resto[..indice], &resto[indice..]),
+        None => (resto, "/"),
+    };
+    if autoridad.is_empty() {
+        return Err(error_red(format!("URL sin destino: «{url}»")));
+    }
+    let (destino, puerto) = if let Some(fin) = autoridad.strip_prefix('[').and_then(|r| {
+        r.find(']').map(|indice| (r[..indice].to_string(), r[indice + 1..].to_string()))
+    }) {
+        let puerto = if fin.1.is_empty() {
+            80
+        } else if let Some(texto) = fin.1.strip_prefix(':') {
+            texto
+                .parse::<u16>()
+                .map_err(|_| error_red(format!("puerto inválido en «{url}»")))?
+        } else {
+            return Err(error_red(format!("URL no admitida: «{url}»")));
+        };
+        (fin.0, puerto)
+    } else if let Some((destino, texto_puerto)) = autoridad.rsplit_once(':') {
+        (
+            destino.to_string(),
+            texto_puerto
+                .parse::<u16>()
+                .map_err(|_| error_red(format!("puerto inválido en «{url}»")))?,
+        )
+    } else {
+        (autoridad.to_string(), 80)
+    };
+    let permitido = DESTINOS_RED.iter().any(|declarado| {
+        declarado.eq_ignore_ascii_case(&destino)
+            || declarado.eq_ignore_ascii_case(&format!("{destino}:{puerto}"))
+    });
+    if !permitido {
+        return Err(Error::nuevo(
+            "capacidad",
+            format!("destino «{destino}» no declarado en red.conectar a"),
+        )
+        .en(posicion));
+    }
+    use std::net::ToSocketAddrs as _;
+    let timeout = std::time::Duration::from_secs(5);
+    let direcciones: Vec<std::net::SocketAddr> = (destino.as_str(), puerto)
+        .to_socket_addrs()
+        .map_err(|fallo| error_red(format!("no se pudo resolver «{destino}»: {fallo}")))?
+        .collect();
+    let mut flujo = None;
+    let mut ultimo = String::new();
+    for direccion in &direcciones {
+        match std::net::TcpStream::connect_timeout(direccion, timeout) {
+            Ok(conexion) => {
+                flujo = Some(conexion);
+                break;
+            }
+            Err(fallo) => ultimo = fallo.to_string(),
+        }
+    }
+    let mut flujo = flujo.ok_or_else(|| {
+        error_red(format!("no se pudo conectar a «{destino}:{puerto}»: {ultimo}"))
+    })?;
+    let _ = flujo.set_read_timeout(Some(timeout));
+    let _ = flujo.set_write_timeout(Some(timeout));
+    let peticion = format!(
+        "GET {camino} HTTP/1.1\r\nHost: {autoridad}\r\nAccept: text/plain, */*\r\nConnection: close\r\n\r\n"
+    );
+    flujo
+        .write_all(peticion.as_bytes())
+        .map_err(|fallo| error_red(format!("no se pudo enviar la petición: {fallo}")))?;
+    let mut respuesta = Vec::new();
+    let mut bufer = [0_u8; 8192];
+    loop {
+        match flujo.read(&mut bufer) {
+            Ok(0) => break,
+            Ok(leidos) => {
+                respuesta.extend_from_slice(&bufer[..leidos]);
+                if respuesta.len() > LIMITE_BYTES_HTTP + 64 * 1024 {
+                    return Err(Error::nuevo(
+                        "limite",
+                        format!("la respuesta supera el límite de {LIMITE_BYTES_HTTP} bytes"),
+                    )
+                    .en(posicion));
+                }
+            }
+            Err(fallo)
+                if fallo.kind() == std::io::ErrorKind::TimedOut
+                    || fallo.kind() == std::io::ErrorKind::WouldBlock =>
+            {
+                return Err(error_red("tiempo de espera HTTP agotado".to_string()));
+            }
+            Err(fallo) => {
+                return Err(error_red(format!("no se pudo leer la respuesta: {fallo}")));
+            }
+        }
+    }
+    let texto = String::from_utf8_lossy(&respuesta).into_owned();
+    let Some(fin_cabeceras) = texto.find("\r\n\r\n") else {
+        return Err(error_red("respuesta HTTP sin cabeceras completas".to_string()));
+    };
+    let (cabeceras, cuerpo_crudo) = texto.split_at(fin_cabeceras + 4);
+    let mut lineas = cabeceras.lines();
+    let estado = lineas.next().unwrap_or_default();
+    let codigo: u16 = estado
+        .split_whitespace()
+        .nth(1)
+        .and_then(|texto| texto.parse().ok())
+        .ok_or_else(|| error_red(format!("respuesta HTTP inválida: «{estado}»")))?;
+    if (300..400).contains(&codigo) {
+        return Err(error_red(format!(
+            "redirección HTTP {codigo} rechazada: no se sigue a destinos no declarados"
+        )));
+    }
+    if !(200..300).contains(&codigo) {
+        return Err(error_red(format!("el servidor respondió HTTP {codigo}")));
+    }
+    let fragmentado = cabeceras.lines().any(|linea| {
+        linea
+            .to_ascii_lowercase()
+            .starts_with("transfer-encoding:")
+            && linea.to_ascii_lowercase().contains("chunked")
+    });
+    let cuerpo = if fragmentado {
+        let mut salida = String::new();
+        let mut resto = cuerpo_crudo;
+        loop {
+            let Some(fin_linea) = resto.find("\r\n") else {
+                return Err(error_red("respuesta fragmentada incompleta".to_string()));
+            };
+            let tamano = usize::from_str_radix(resto[..fin_linea].trim(), 16)
+                .map_err(|_| error_red("tamaño de fragmento HTTP inválido".to_string()))?;
+            resto = &resto[fin_linea + 2..];
+            if tamano == 0 {
+                break;
+            }
+            if resto.len() < tamano {
+                return Err(error_red("respuesta fragmentada incompleta".to_string()));
+            }
+            salida.push_str(&resto[..tamano]);
+            resto = &resto[tamano..];
+            if let Some(sin_salto) = resto.strip_prefix("\r\n") {
+                resto = sin_salto;
+            }
+        }
+        salida
+    } else {
+        cuerpo_crudo.to_string()
+    };
+    if cuerpo.len() > LIMITE_BYTES_HTTP {
+        return Err(Error::nuevo(
+            "limite",
+            format!("la respuesta supera el límite de {LIMITE_BYTES_HTTP} bytes"),
+        )
+        .en(posicion));
+    }
+    Ok(Val::Texto(cuerpo))
 }
 
 fn elementos_lista(valor: Val, posicion: (usize, usize)) -> Resultado<Vec<Val>> {

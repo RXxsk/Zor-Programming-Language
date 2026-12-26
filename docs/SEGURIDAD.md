@@ -1,11 +1,13 @@
 # Seguridad de Zor
 
-**Estado (Etapa 5, `zorc` 0.5.0):** frontend seguro, runtime con
-capacidades explícitas, backend de Rust seguro y Zor Shield como
-separación de proceso con broker e IPC validado, probados en Linux.
-Sin aislamiento fuerte del sistema operativo y sin auditoría
-externa. Detalle: [ETAPA_5.md](ETAPA_5.md) y
-[ZOR_SHIELD.md](ZOR_SHIELD.md).
+**Estado (Etapa 6, `zorc` 0.6.0):** frontend seguro, runtime con
+capacidades explícitas, backend de Rust seguro, Zor Shield como
+separación de proceso con broker e IPC validado, biblioteca con
+archivos delimitados y HTTP en claro a destinos declarados, y
+gestor de paquetes locales con `zor.lock` y SBOM, probados en
+Linux. Sin aislamiento fuerte del sistema operativo, sin TLS, sin
+criptografía de alto nivel, sin firmas y sin auditoría externa.
+Detalle: [ETAPA_6.md](ETAPA_6.md) y [ZOR_SHIELD.md](ZOR_SHIELD.md).
 
 ## Principios
 
@@ -42,7 +44,7 @@ con `zorc compilar`, que corren con los permisos del usuario.
 
 ## Matriz por plataforma
 
-| Plataforma | Controles previstos | Estado en la Etapa 5 |
+| Plataforma | Controles previstos | Estado en las Etapas 5–6 |
 |---|---|---|
 | Linux | namespaces, seccomp, Landlock | No aplicados; separación de proceso, broker, límites y memoria vía `/proc` probados |
 | Windows | AppContainer, ACL, Job Objects | No implementados ni probados; degradación segura |

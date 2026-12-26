@@ -94,6 +94,9 @@ pub struct OpcionesAislado {
     pub exigir_aislamiento_fuerte: bool,
     /// Reloj fijo del broker, para pruebas deterministas.
     pub reloj_fijo_millis: Option<i64>,
+    /// Directorio base del proyecto: las raíces `en "..."` que el
+    /// broker aplica se resuelven relativas a él (Etapa 6).
+    pub directorio_base: PathBuf,
     /// Ejecutable trabajador alternativo. Solo para pruebas de
     /// contención del supervisor y uso embebido; la CLI nunca lo
     /// expone y por defecto es el propio binario.
@@ -113,6 +116,7 @@ impl Default for OpcionesAislado {
             limite_llamadas: LIMITE_LLAMADAS_POR_DEFECTO,
             exigir_aislamiento_fuerte: false,
             reloj_fijo_millis: None,
+            directorio_base: PathBuf::from("."),
             ejecutable_trabajador: None,
         }
     }
@@ -281,7 +285,7 @@ pub fn ejecutar_aislado(
         None => opciones.tiempo_maximo,
     };
     let limite_memoria = politica.limite_memoria_bytes();
-    let mut broker = Broker::nuevo(politica);
+    let mut broker = Broker::nuevo(politica).con_directorio_base(opciones.directorio_base.clone());
     if let Some(reloj) = opciones.reloj_fijo_millis {
         broker = broker.con_reloj_fijo(reloj);
     }
@@ -496,6 +500,7 @@ pub fn ejecutar_aislado(
                 id,
                 capacidad,
                 operacion,
+                argumentos,
             } => {
                 if !listo || id != ultimo_id + 1 {
                     guardia.terminar();
@@ -504,7 +509,7 @@ pub fn ejecutar_aislado(
                     ))));
                 }
                 ultimo_id = id;
-                let resultado = broker.atender(&capacidad, &operacion);
+                let resultado = broker.atender(&capacidad, &operacion, &argumentos);
                 let respuesta = MensajeSupervisor::Capacidad { id, resultado };
                 if ipc::enviar_supervisor(&mut stdin_hijo, &respuesta, limite_bytes).is_err() {
                     guardia.terminar();
@@ -748,6 +753,46 @@ impl EntradaSalida for EntradaSalidaTrabajador {
             id,
             capacidad: "tiempo.consultar".to_string(),
             operacion: "tiempo_actual".to_string(),
+            argumentos: Vec::new(),
+        };
+        if let Err(error) = self.enviar(&peticion) {
+            return Some(Err(error));
+        }
+        Some(
+            match ipc::recibir_supervisor(&mut self.lector, self.limite_bytes) {
+                Ok(Some(MensajeSupervisor::Capacidad {
+                    id: respuesta,
+                    resultado,
+                })) if respuesta == id => resultado
+                    .map_err(|(categoria, mensaje)| ErrorEjecucion::nuevo(&categoria, mensaje))
+                    .and_then(|texto| {
+                        texto.parse::<i64>().map_err(|_| {
+                            ErrorEjecucion::no_capturable(
+                                "concurrencia",
+                                "el broker devolvió un tiempo inválido",
+                            )
+                        })
+                    }),
+                _ => Err(ErrorEjecucion::no_capturable(
+                    "concurrencia",
+                    "respuesta IPC de capacidad inválida del supervisor",
+                )),
+            },
+        )
+    }
+
+    fn operacion_capacidad(
+        &mut self,
+        capacidad: &str,
+        operacion: &str,
+        argumentos: &[String],
+    ) -> Option<Result<String, ErrorEjecucion>> {
+        let id = self.pedir_id();
+        let peticion = MensajeTrabajador::Capacidad {
+            id,
+            capacidad: capacidad.to_string(),
+            operacion: operacion.to_string(),
+            argumentos: argumentos.to_vec(),
         };
         if let Err(error) = self.enviar(&peticion) {
             return Some(Err(error));

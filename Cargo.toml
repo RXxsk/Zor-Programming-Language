@@ -1,6 +1,6 @@
 [package]
 name = "zorc"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 rust-version = "1.75"
 description = "Compilador de Zor, lenguaje de programación de alto nivel con sintaxis en español latino"
@@ -20,9 +20,12 @@ path = "src/main.rs"
 name = "zorc"
 path = "src/lib.rs"
 
-# Etapa 0: sin dependencias externas. Mantener la cadena de suministro
-# mínima hasta que la Etapa 6 defina el gestor de paquetes, lockfile,
-# hashes y procedencia. No añadir dependencias sin revisarlas.
+# Etapa 6: sigue sin dependencias externas (decisión documentada en
+# docs/ETAPA_6.md: sin biblioteca revisada no hay TLS, criptografía
+# de alto nivel ni firmas; se falla de forma cerrada). Cargo.lock se
+# versiona desde esta etapa como parte de la auditoría de
+# dependencias. No añadir dependencias sin revisarlas y auditar su
+# árbol completo.
 [dependencies]
 
 [dev-dependencies]

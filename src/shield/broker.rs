@@ -7,16 +7,18 @@
 //! el manifiesto y lo **concedido** por el entorno (especificación
 //! §11.1: declarar no es conceder).
 //!
-//! Hoy la única API de lenguaje con capacidad es `tiempo_actual`
-//! (`tiempo.consultar`, §13), y es la única operación que el broker
-//! atiende. Cualquier otra capacidad —conocida o no, declarada o no,
-//! concedida o no— se deniega: archivos, red, cámara, micrófono,
-//! pantalla y procesos no tienen API en el lenguaje hasta la Etapa
-//! 6, y el broker no inventa endpoints. No hay handles de
-//! dispositivos que conservar todavía; cuando existan APIs, vivirán
-//! aquí, en el supervisor, nunca en el trabajador.
+//! Desde la Etapa 6 el broker atiende las APIs de biblioteca con
+//! capacidad: `tiempo_actual`/`esperar` (`tiempo.consultar`),
+//! `leer_archivo`/`escribir_archivo` (archivos delimitados por la
+//! raíz declarada) y `http_obtener` (`red.conectar`, solo HTTP en
+//! claro a destinos declarados; sin TLS en esta etapa). El hijo
+//! nunca toca el sistema de archivos ni la red: pide por IPC y el
+//! supervisor ejecuta la operación delimitada. Cámara, micrófono,
+//! pantalla y procesos no tienen API y se deniegan aunque se
+//! declaren y concedan.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::capabilities::{Manifiesto, CAPACIDADES_CONOCIDAS};
@@ -25,12 +27,13 @@ use crate::capabilities::{Manifiesto, CAPACIDADES_CONOCIDAS};
 /// (especificación §12.2). Si la política efectiva las incluye y la
 /// plataforma no puede aplicar ese aislamiento, el supervisor falla
 /// de forma cerrada antes de ejecutar nada.
-pub const EXIGEN_AISLAMIENTO_FUERTE: &[&str] = &[
-    "camara.capturar",
-    "microfono.capturar",
-    "red.conectar",
-    "proceso.crear",
-];
+/// `red.conectar` ya no está en esta lista desde la Etapa 6: la
+/// operación HTTP la ejecuta el broker en el supervisor y el hijo
+/// nunca abre sockets, que es la contención que §12.2 busca para
+/// red. Cámara, micrófono y procesos siguen exigiendo sandbox del
+/// SO y fallan de forma cerrada.
+pub const EXIGEN_AISLAMIENTO_FUERTE: &[&str] =
+    &["camara.capturar", "microfono.capturar", "proceso.crear"];
 
 /// Política efectiva de una ejecución aislada: declarado ∩ concedido,
 /// con las restricciones declaradas y los límites del manifiesto.
@@ -39,7 +42,7 @@ pub struct Politica {
     declaradas: BTreeSet<String>,
     concedidas: BTreeSet<String>,
     efectivas: BTreeSet<String>,
-    restricciones: BTreeMap<String, String>,
+    restricciones: BTreeMap<String, Vec<String>>,
     limite_tiempo_ms: Option<u64>,
     limite_memoria_bytes: Option<u64>,
 }
@@ -51,7 +54,7 @@ impl Politica {
     #[must_use]
     pub fn nueva(manifiesto: Option<&Manifiesto>, concedidas: BTreeSet<String>) -> Self {
         let mut declaradas = BTreeSet::new();
-        let mut restricciones = BTreeMap::new();
+        let mut restricciones: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut limite_tiempo_ms: Option<u64> = None;
         let mut limite_memoria_bytes: Option<u64> = None;
         if let Some(manifiesto) = manifiesto {
@@ -59,7 +62,10 @@ impl Politica {
                 for permiso in &modulo.permisos {
                     declaradas.insert(permiso.capacidad.clone());
                     if let Some(restriccion) = &permiso.restriccion {
-                        restricciones.insert(permiso.capacidad.clone(), restriccion.clone());
+                        let lista = restricciones.entry(permiso.capacidad.clone()).or_default();
+                        if !lista.contains(restriccion) {
+                            lista.push(restriccion.clone());
+                        }
                     }
                 }
                 for limite in &modulo.limites {
@@ -123,10 +129,10 @@ impl Politica {
         &self.efectivas
     }
 
-    /// Restricción declarada para una capacidad (`en`/`a`), si la hay.
+    /// Restricciones declaradas para una capacidad (`en`/`a`).
     #[must_use]
-    pub fn restriccion(&self, capacidad: &str) -> Option<&str> {
-        self.restricciones.get(capacidad).map(String::as_str)
+    pub fn restricciones(&self, capacidad: &str) -> &[String] {
+        self.restricciones.get(capacidad).map_or(&[], Vec::as_slice)
     }
 
     /// Techo de tiempo del manifiesto, en milisegundos, si se declaró.
@@ -154,12 +160,13 @@ impl Politica {
 
 /// Broker que atiende peticiones de capacidad del trabajador.
 ///
-/// Solo atiende `tiempo.consultar` / `tiempo_actual` cuando es
-/// efectiva. Todo lo demás se deniega con error tipado de categoría
-/// `capacidad`, sin efectos laterales.
+/// Atiende las operaciones de biblioteca de la Etapa 6 cuando la
+/// capacidad es efectiva. Todo lo demás se deniega con error
+/// tipado de categoría `capacidad`, sin efectos laterales.
 #[derive(Debug, Clone)]
 pub struct Broker {
     politica: Politica,
+    directorio_base: PathBuf,
     reloj_fijo_millis: Option<i64>,
     atendidas: u64,
     denegadas: u64,
@@ -171,10 +178,19 @@ impl Broker {
     pub fn nuevo(politica: Politica) -> Self {
         Self {
             politica,
+            directorio_base: PathBuf::from("."),
             reloj_fijo_millis: None,
             atendidas: 0,
             denegadas: 0,
         }
+    }
+
+    /// Broker con otro directorio base del proyecto (las raíces
+    /// `en "..."` se resuelven relativas a él).
+    #[must_use]
+    pub fn con_directorio_base(mut self, directorio: PathBuf) -> Self {
+        self.directorio_base = directorio;
+        self
     }
 
     /// Broker con reloj fijo, para pruebas deterministas.
@@ -204,17 +220,23 @@ impl Broker {
 
     /// Atiende una operación de capacidad pedida por el trabajador.
     ///
-    /// Devuelve el valor de la operación o un error tipado
-    /// `(categoría, mensaje)` que el trabajador convierte en el
-    /// error de ejecución del programa. Denegar nunca tiene efectos:
+    /// Devuelve el resultado como texto serializable o un error
+    /// tipado `(categoría, mensaje)`. Denegar nunca tiene efectos:
     /// no se abre ningún archivo, conexión ni dispositivo.
     ///
     /// # Errors
     ///
-    /// Error tipado `(categoría, mensaje)` si la operación no es la
-    /// única atendida en esta etapa o la capacidad no es efectiva.
-    pub fn atender(&mut self, capacidad: &str, operacion: &str) -> Result<i64, (String, String)> {
-        let resultado = self.atender_inner(capacidad, operacion);
+    /// Error tipado si la capacidad no es efectiva, la operación no
+    /// tiene API, los argumentos no cuadran o la operación
+    /// delimitada falla (ruta fuera de raíz, destino no declarado,
+    /// límite, red).
+    pub fn atender(
+        &mut self,
+        capacidad: &str,
+        operacion: &str,
+        argumentos: &[String],
+    ) -> Result<String, (String, String)> {
+        let resultado = self.atender_inner(capacidad, operacion, argumentos);
         if resultado.is_ok() {
             self.atendidas += 1;
         } else {
@@ -223,27 +245,81 @@ impl Broker {
         resultado
     }
 
-    fn atender_inner(&self, capacidad: &str, operacion: &str) -> Result<i64, (String, String)> {
+    fn atender_inner(
+        &self,
+        capacidad: &str,
+        operacion: &str,
+        argumentos: &[String],
+    ) -> Result<String, (String, String)> {
         let denegar = |mensaje: String| Err(("capacidad".to_string(), mensaje));
         if !CAPACIDADES_CONOCIDAS.contains(&capacidad) {
             return denegar(format!("capacidad desconocida: «{capacidad}»"));
         }
-        if capacidad != "tiempo.consultar" || operacion != "tiempo_actual" {
+        let operacion_conocida = matches!(
+            (capacidad, operacion),
+            ("tiempo.consultar", "tiempo_actual" | "esperar")
+                | ("archivos.leer", "leer_archivo")
+                | ("archivos.escribir", "escribir_archivo")
+                | ("red.conectar", "http_obtener")
+        );
+        if !operacion_conocida {
             return denegar(format!(
                 "la operación {capacidad}/{operacion} no tiene API en esta etapa y el broker la deniega"
             ));
         }
         if !self.politica.declarada(capacidad) {
             return denegar(format!(
-                "«tiempo_actual» requiere la capacidad {capacidad}, no declarada en el manifiesto"
+                "«{operacion}» requiere la capacidad {capacidad}, no declarada en el manifiesto"
             ));
         }
         if !self.politica.concedida(capacidad) {
             return denegar(format!(
-                "«tiempo_actual» requiere la capacidad {capacidad}, declarada pero no concedida"
+                "«{operacion}» requiere la capacidad {capacidad}, declarada pero no concedida"
             ));
         }
-        Ok(self.ahora_millis())
+        let restricciones = self.politica.restricciones(capacidad);
+        let resultado = match (capacidad, operacion, argumentos) {
+            ("tiempo.consultar", "tiempo_actual", []) => Ok(self.ahora_millis().to_string()),
+            ("tiempo.consultar", "esperar", [milisegundos]) => {
+                let milisegundos: u64 = milisegundos.parse().unwrap_or(u64::MAX);
+                if milisegundos > 60_000 {
+                    return Err((
+                        "limite".to_string(),
+                        "«esperar» admite entre 0 y 60000 milisegundos".to_string(),
+                    ));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(milisegundos));
+                Ok(String::new())
+            }
+            ("archivos.leer", "leer_archivo", [ruta]) => {
+                crate::biblioteca::leer_archivo_delimitado(
+                    &self.directorio_base,
+                    restricciones,
+                    ruta,
+                )
+            }
+            ("archivos.escribir", "escribir_archivo", [ruta, contenido]) => {
+                crate::biblioteca::escribir_archivo_delimitado(
+                    &self.directorio_base,
+                    restricciones,
+                    ruta,
+                    contenido,
+                )
+                .map(|()| String::new())
+            }
+            ("red.conectar", "http_obtener", [url]) => crate::biblioteca::http_obtener(
+                url,
+                restricciones,
+                crate::biblioteca::TIMEOUT_HTTP_POR_DEFECTO,
+            ),
+            _ => {
+                return Err((
+                    "tipos".to_string(),
+                    format!("número de argumentos inválido para «{operacion}»"),
+                ));
+            }
+        };
+        resultado.map_err(|error| (error.categoria, error.mensaje))
     }
 
     fn ahora_millis(&self) -> i64 {
@@ -297,13 +373,13 @@ mod pruebas {
         ))
         .con_reloj_fijo(1_700_000_000_000);
         assert_eq!(
-            broker.atender("tiempo.consultar", "tiempo_actual"),
-            Ok(1_700_000_000_000)
+            broker.atender("tiempo.consultar", "tiempo_actual", &[]),
+            Ok("1700000000000".to_string())
         );
         // Operación distinta de la única API: denegada.
         assert_eq!(
             broker
-                .atender("tiempo.consultar", "otra")
+                .atender("tiempo.consultar", "otra", &[])
                 .expect_err("deniega")
                 .0,
             "capacidad"
@@ -317,10 +393,14 @@ mod pruebas {
         let manifiesto = manifiesto_tiempo();
         // Declarada pero no concedida.
         let mut broker = Broker::nuevo(Politica::nueva(Some(&manifiesto), conjunto(&[])));
-        assert!(broker.atender("tiempo.consultar", "tiempo_actual").is_err());
+        assert!(broker
+            .atender("tiempo.consultar", "tiempo_actual", &[])
+            .is_err());
         // Concedida pero no declarada.
         let mut broker = Broker::nuevo(Politica::nueva(None, conjunto(&["tiempo.consultar"])));
-        assert!(broker.atender("tiempo.consultar", "tiempo_actual").is_err());
+        assert!(broker
+            .atender("tiempo.consultar", "tiempo_actual", &[])
+            .is_err());
         // Archivos/red/proceso/cámara: denegados aunque se declaren y
         // se concedan, porque no hay API en esta etapa.
         let manifiesto_amplio = analizar_manifiesto(
@@ -337,15 +417,36 @@ mod pruebas {
             ]),
         ));
         for (capacidad, operacion) in [
-            ("archivos.leer", "leer"),
-            ("red.conectar", "conectar"),
             ("proceso.crear", "crear"),
             ("camara.capturar", "capturar"),
             ("inventada.total", "hacer"),
         ] {
-            let error = broker.atender(capacidad, operacion).expect_err("deniega");
+            let error = broker
+                .atender(capacidad, operacion, &[])
+                .expect_err("deniega");
             assert_eq!(error.0, "capacidad", "{capacidad}");
         }
+        // Archivos y red ya tienen API (Etapa 6): sin argumentos es
+        // error de tipos, y con ruta fuera de raíz / destino no
+        // declarado se deniega sin efectos.
+        assert_eq!(
+            broker
+                .atender("archivos.leer", "leer_archivo", &["../secreto".to_string()])
+                .expect_err("escape denegado")
+                .0,
+            "archivo"
+        );
+        assert_eq!(
+            broker
+                .atender(
+                    "red.conectar",
+                    "http_obtener",
+                    &["http://otro.example/".to_string()]
+                )
+                .expect_err("destino denegado")
+                .0,
+            "capacidad"
+        );
         assert_eq!(broker.atendidas(), 0);
         // Y la política marca las que exigen aislamiento fuerte.
         assert_eq!(
@@ -353,8 +454,8 @@ mod pruebas {
                 .politica()
                 .efectivas_que_exigen_aislamiento_fuerte()
                 .len(),
-            3,
-            "red, proceso y cámara; archivos no está en §12.2"
+            2,
+            "proceso y cámara; red la media el broker desde la Etapa 6"
         );
     }
 }

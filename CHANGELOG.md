@@ -3,6 +3,41 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.6.0 (Etapa 6, biblioteca y cadena de suministro)
+
+### Añadido
+
+- Biblioteca (especificación §13): `leer_archivo`/`escribir_archivo`
+  delimitados por la raíz declarada (`archivos.leer/escribir en
+  "..."`) y concedida —`../`, rutas absolutas y symlinks que salen
+  se deniegan; límite de 1 000 000 de bytes— con paridad en runtime,
+  broker de Zor Shield (el hijo nunca toca el FS) y ejecutable
+  generado. `http_obtener` solo `http://` a destinos declarados
+  (`red.conectar a "..."`) y concedidos, con timeout de 5 s, límite
+  de respuesta y redirecciones rechazadas; `https://` se rechaza de
+  forma cerrada porque no hay TLS de biblioteca revisada (cero
+  dependencias externas en esta etapa). `esperar`
+  (`tiempo.consultar`), `agregar` y `contiene` sin capacidad.
+- Gestor de paquetes local: dependencias por ruta en el manifiesto
+  (`dependencia nombre en "ruta" version "x.y.z"`), `zorc paquetes
+  bloquear|verificar|sbom` y `zorc sbom`; `zor.lock` determinista
+  con procedencia, versión y hash de contenido (SHA-256 propio solo
+  como integridad local, con vectores oficiales; no es firma).
+  Ejecutar y compilar exigen `zor.lock` íntegro si hay dependencias.
+  SBOM CycloneDX 1.5 de `zorc` (sin dependencias externas, MIT) y
+  del proyecto. `Cargo.lock` versionado desde esta etapa.
+- `docs/ETAPA_6.md` con parciales explícitos: sin TLS, sin
+  criptografía de alto nivel, sin firmas, sin canales y sin
+  importación de tareas de paquetes todavía.
+
+### Cambiado
+
+- En modo aislado, `red.conectar` efectiva ya no bloquea la
+  ejecución: la media el broker y el hijo nunca abre sockets
+  (aclaración §12.2). Cámara, micrófono y `proceso.crear` siguen
+  fallando de forma cerrada.
+- `zorc` sube a 0.6.0; la especificación sigue en 3.0.0.
+
 ## [Sin publicar] — 0.5.0 (Etapa 5, Zor Shield)
 
 ### Añadido
