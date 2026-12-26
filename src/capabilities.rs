@@ -6,7 +6,7 @@
 //! red), capacidad desconocida como error y proceso aislado obligatorio
 //! para los módulos que solicitan cámara, micrófono, red o crear
 //! procesos. Declarar no es conceder: la concesión es del entorno de
-//! ejecución y de Zor Shield (Etapa 5), no de este comprobador.
+//! ejecución y del broker de Zor Shield (Etapa 5), no de este comprobador.
 //!
 //! En el lenguaje actual la única API que exige capacidad es
 //! `tiempo_actual` (`tiempo.consultar`, §13); `mostrar` y `pedir` de la

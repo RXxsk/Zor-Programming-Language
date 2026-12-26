@@ -43,13 +43,17 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Pruebas end-to-end.
 
 ## Etapa 5 — Zor Shield
-- [ ] Manifiesto de módulos y capacidades.
-- [ ] Broker de capacidades de mínimo privilegio.
-- [ ] IPC tipado, validado y limitado.
-- [ ] Supervisor de procesos y límites de recursos.
-- [ ] Adaptadores Linux, Windows y macOS.
-- [ ] Pruebas de acceso denegado, contención y escape.
-- [ ] Degradación segura si el sandbox no está disponible.
+- [x] Manifiesto de módulos y capacidades.
+- [x] Broker de capacidades de mínimo privilegio.
+- [x] IPC tipado, validado y limitado.
+- [x] Supervisor de procesos y límites de recursos.
+- [ ] Adaptadores Linux, Windows y macOS. (Parcial en la Etapa 5:
+  adaptadores con detección y degradación segura; Linux aplica
+  separación de proceso, broker y límites, pero ningún sistema
+  operativo aplica todavía su sandbox fuerte y Windows/macOS no
+  están implementados ni probados. Véase `docs/ETAPA_5.md`.)
+- [x] Pruebas de acceso denegado, contención y escape.
+- [x] Degradación segura si el sandbox no está disponible.
 
 ## Etapa 6 — Biblioteca y cadena de suministro
 - [ ] Archivos con permisos y rutas delimitadas.

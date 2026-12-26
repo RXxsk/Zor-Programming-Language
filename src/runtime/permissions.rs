@@ -9,8 +9,9 @@
 //! única entrada/salida sin capacidad es la consola del módulo
 //! principal (`mostrar` y `pedir`, §11.1).
 //!
-//! Esto no es Zor Shield (Etapa 5): no hay broker, IPC ni sandbox del
-//! sistema operativo. Es la comprobación en proceso de que una API
+//! Esto por sí solo no es Zor Shield (Etapa 5, `crate::shield`): es
+//! la comprobación en proceso, sin broker, IPC ni sandbox del
+//! sistema operativo, de que una API
 //! con capacidad solo se ejecuta si fue declarada (frontend, Etapa 2)
 //! y además concedida aquí.
 

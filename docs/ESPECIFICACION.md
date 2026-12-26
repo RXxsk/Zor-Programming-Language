@@ -12,10 +12,14 @@ la Etapa 2, la implementación `zorc` reconoce esta gramática con su
 frontend seguro (lexer, parser, análisis semántico y de tipos,
 propiedad/préstamos y capacidades), desde la Etapa 3 también la
 ejecuta con su runtime intérprete como biblioteca, y desde la
-Etapa 4 (`zorc` 0.4.0) compila a ejecutables generando Rust seguro
-y ofrece la CLI `nuevo` / `compilar` / `ejecutar` / `--version`.
-El aislamiento fuerte de Zor Shield corresponde a la Etapa 5: un
-ejecutable generado corre con los permisos del usuario.
+Etapa 4 compila a ejecutables generando Rust seguro y ofrece la
+CLI `nuevo` / `compilar` / `ejecutar` / `--version`, y desde la
+Etapa 5 (`zorc` 0.5.0) `ejecutar --aislado` corre el programa en un
+proceso hijo separado con broker de capacidades, IPC validado y
+límites del supervisor (Zor Shield). Eso no es el aislamiento
+fuerte del sistema operativo de la sección 12.2, que sigue sin
+implementar: si se exige, la ejecución se rechaza de forma cerrada,
+y un ejecutable generado corre con los permisos del usuario.
 
 Las decisiones que la documentación fundacional dejaba abiertas se
 resuelven aquí con valores por defecto coherentes con esa documentación

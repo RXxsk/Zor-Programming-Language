@@ -12,8 +12,8 @@
 //!
 //! Compilar ese Rust a ejecutable es trabajo de la CLI
 //! (`zorc compilar`, que invoca `rustc` con argumentos separados).
-//! Un ejecutable generado corre con los permisos del usuario: no es
-//! Zor Shield ni un sandbox (Etapa 5).
+//! Un ejecutable generado corre con los permisos del usuario: no
+//! lleva Zor Shield (Etapa 5, solo `ejecutar --aislado`) ni sandbox.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;

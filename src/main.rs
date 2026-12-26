@@ -1,18 +1,22 @@
-//! Punto de entrada de la CLI `zorc` (Etapa 4).
+//! Punto de entrada de la CLI `zorc` (Etapa 5).
 //!
 //! Comandos: `nuevo`, `compilar`, `ejecutar`, `--version` y
 //! `--help`. `compilar` analiza con el frontend, genera Rust seguro
 //! ([`zorc::codegen`]) y lo compila invocando `rustc` con argumentos
 //! separados, nunca con concatenación de shell. `ejecutar`
 //! interpreta el programa con el runtime de la Etapa 3, sin
-//! compilarlo a ejecutable; la salida y los errores coinciden con
-//! la especificación en ambos caminos.
+//! compilarlo a ejecutable; con `--aislado` lo ejecuta Zor Shield
+//! ([`zorc::shield`]) en un proceso hijo separado con broker de
+//! capacidades y límites del supervisor. La salida y los errores
+//! coinciden con la especificación en ambos caminos.
 //!
 //! Capacidades: junto al archivo se busca `manifiesto.zor` (o el
 //! indicado con `--manifiesto`) para declararlas; ninguna se concede
 //! por defecto y `--conceder <capacidad>` la concede de forma
 //! explícita. Un ejecutable generado corre con los permisos del
-//! usuario: no es Zor Shield ni un sandbox (Etapa 5).
+//! usuario, sin Zor Shield; y `--aislado` es separación de proceso
+//! con broker y límites, no un sandbox fuerte del sistema
+//! operativo.
 //!
 //! Códigos de salida: 0 éxito; 1 error de análisis, compilación o
 //! ejecución; 2 error de uso.
@@ -30,6 +34,7 @@ use zorc::codegen::{generar_desde_fuente, OpcionesGeneracion};
 use zorc::runtime::{
     ejecutar_con_opciones, CapacidadesConcedidas, Consola, ErrorPrograma, OpcionesEjecucion,
 };
+use zorc::shield::{ejecutar_aislado, ejecutar_trabajador, ErrorShield, OpcionesAislado};
 use zorc::{ayuda, version};
 
 /// Capacidades conocidas (especificación §11.2).
@@ -51,6 +56,15 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let resto = &argumentos[1..];
+    // Modo trabajador interno de Zor Shield: no es un comando
+    // público, no aparece en la ayuda y sin la sesión del supervisor
+    // (nonce en el entorno e inicio IPC válido) no ejecuta nada.
+    if comando == zorc::shield::ARGUMENTO_TRABAJADOR {
+        if resto.is_empty() {
+            return ExitCode::from(u8::try_from(ejecutar_trabajador()).unwrap_or(2));
+        }
+        return error_uso("modo trabajador interno: no admite argumentos");
+    }
     match comando {
         "--version" | "-V" if resto.is_empty() => {
             println!("{}", version());
@@ -88,6 +102,9 @@ struct OpcionesCli {
     emitir_rust: Option<PathBuf>,
     manifiesto: Option<PathBuf>,
     concedidas: BTreeSet<String>,
+    aislado: bool,
+    exigir_aislamiento_fuerte: bool,
+    limite_tiempo_ms: Option<u64>,
 }
 
 fn analizar_opciones(
@@ -111,6 +128,23 @@ fn analizar_opciones(
                 opciones.emitir_rust = Some(valor("--emitir-rust")?);
             }
             "--manifiesto" => opciones.manifiesto = Some(valor("--manifiesto")?),
+            "--aislado" if !permitir_salida => opciones.aislado = true,
+            "--exigir-aislamiento-fuerte" if !permitir_salida => {
+                opciones.exigir_aislamiento_fuerte = true;
+            }
+            "--limite-tiempo-ms" if !permitir_salida => {
+                let texto = valor("--limite-tiempo-ms")?;
+                let texto = texto.to_string_lossy().into_owned();
+                let ms: u64 = texto.parse().map_err(|_| {
+                    error_uso(&format!(
+                        "--limite-tiempo-ms exige milisegundos enteros positivos: {texto}"
+                    ))
+                })?;
+                if ms == 0 {
+                    return Err(error_uso("--limite-tiempo-ms debe ser mayor que cero"));
+                }
+                opciones.limite_tiempo_ms = Some(ms);
+            }
             "--conceder" => {
                 let capacidad = valor("--conceder")?;
                 let capacidad = capacidad.to_string_lossy().into_owned();
@@ -250,6 +284,10 @@ fn comando_ejecutar(argumentos: &[String]) -> ExitCode {
         Ok(datos) => datos,
         Err(codigo) => return codigo,
     };
+    if opciones.aislado || opciones.exigir_aislamiento_fuerte || opciones.limite_tiempo_ms.is_some()
+    {
+        return comando_ejecutar_aislado(&opciones, &archivo, &fuente, manifiesto.as_deref());
+    }
     let mut concedidas = CapacidadesConcedidas::ninguna();
     for capacidad in &opciones.concedidas {
         concedidas.conceder(capacidad);
@@ -273,6 +311,60 @@ fn comando_ejecutar(argumentos: &[String]) -> ExitCode {
             }
             ExitCode::from(1)
         }
+    }
+}
+
+/// `ejecutar --aislado`: Zor Shield en proceso hijo separado. La
+/// salida llega por el supervisor (con tope) y `pedir` lee de la
+/// entrada estándar real tras mostrar su mensaje.
+fn comando_ejecutar_aislado(
+    opciones: &OpcionesCli,
+    archivo: &Path,
+    fuente: &str,
+    manifiesto: Option<&str>,
+) -> ExitCode {
+    let mut opciones_aislado =
+        OpcionesAislado::default().con_concedidas(opciones.concedidas.clone());
+    opciones_aislado.exigir_aislamiento_fuerte = opciones.exigir_aislamiento_fuerte;
+    if let Some(ms) = opciones.limite_tiempo_ms {
+        opciones_aislado = opciones_aislado.con_tiempo_maximo(std::time::Duration::from_millis(ms));
+    }
+    let mut entrada = || {
+        let mut linea = String::new();
+        match std::io::stdin().read_line(&mut linea) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => Some(linea.trim_end_matches(['\n', '\r']).to_string()),
+        }
+    };
+    let mut salida = |texto: &str| {
+        print!("{texto}");
+        let _ = std::io::stdout().flush();
+    };
+    match ejecutar_aislado(
+        fuente,
+        manifiesto,
+        opciones_aislado,
+        &mut entrada,
+        &mut salida,
+    ) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(ErrorShield::Compilacion(diagnosticos)) => {
+            mostrar_diagnosticos(archivo, &diagnosticos);
+            ExitCode::from(1)
+        }
+        Err(ErrorShield::Ejecucion(fallo)) => {
+            match fallo.posicion {
+                Some(posicion) => eprintln!(
+                    "{}:{posicion}: [{}] {}",
+                    archivo.display(),
+                    fallo.categoria,
+                    fallo.mensaje
+                ),
+                None => eprintln!("[{}] {}", fallo.categoria, fallo.mensaje),
+            }
+            ExitCode::from(1)
+        }
+        Err(otro) => error(&otro.to_string()),
     }
 }
 

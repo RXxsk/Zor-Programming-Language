@@ -1,13 +1,16 @@
 //! Zor: biblioteca del compilador `zorc`.
 //!
-//! Etapa 4: frontend seguro (Etapa 2), runtime intérprete
-//! (Etapa 3) y backend con generación de Rust seguro y CLI
-//! (`nuevo`, `compilar`, `ejecutar`, `--version`) implementados según
-//! la especificación formal de la Etapa 1 (`docs/ESPECIFICACION.md`).
-//! La API de ejecución vive en [`runtime`] y la de generación en
-//! [`codegen`]. Todavía no hay Zor Shield (Etapa 5): un ejecutable
-//! generado corre con los permisos del usuario, sin aislamiento
-//! fuerte.
+//! Etapa 5: frontend seguro (Etapa 2), runtime intérprete
+//! (Etapa 3), backend con generación de Rust seguro y CLI
+//! (`nuevo`, `compilar`, `ejecutar`, `--version`, Etapa 4) y Zor
+//! Shield (Etapa 5: supervisor, broker de capacidades e IPC
+//! validado, en [`shield`]) implementados según la especificación
+//! formal de la Etapa 1 (`docs/ESPECIFICACION.md`). La API de
+//! ejecución vive en [`runtime`] y la de generación en [`codegen`].
+//! Zor Shield separa el programa en un proceso hijo con broker y
+//! límites del supervisor, pero no aplica aislamiento fuerte del
+//! sistema operativo; un ejecutable generado corre con los
+//! permisos del usuario, sin sandbox.
 //!
 //! Principio de precisión del README: no presentar una característica
 //! como implementada, probada o auditada sin evidencia en el repositorio.
@@ -28,7 +31,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.4.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.5.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -76,7 +79,7 @@ pub fn version() -> String {
     format!("zorc {VERSION_IMPLEMENTACION} (especificación Zor {VERSION_ESPECIFICACION})")
 }
 
-/// Texto de ayuda de la CLI (Etapa 4).
+/// Texto de ayuda de la CLI (Etapa 5).
 #[must_use]
 pub fn ayuda() -> &'static str {
     "zorc — compilador de Zor
@@ -89,6 +92,10 @@ Uso:
                  [--manifiesto <ruta>] [--conceder <capacidad>]...
     zorc ejecutar <archivo.zor> [--manifiesto <ruta>]
                  [--conceder <capacidad>]...
+    zorc ejecutar --aislado <archivo.zor> [--manifiesto <ruta>]
+                 [--conceder <capacidad>]...
+                 [--exigir-aislamiento-fuerte]
+                 [--limite-tiempo-ms <ms>]
 
 Comandos:
     nuevo       Crea un proyecto nuevo (principal.zor y
@@ -98,14 +105,25 @@ Comandos:
                 salida es el nombre del archivo sin extensión, en
                 el directorio actual.
     ejecutar    Ejecuta el programa con el runtime intérprete,
-                sin compilarlo a ejecutable.
+                sin compilarlo a ejecutable. Con --aislado corre
+                en un proceso hijo separado (Zor Shield): entorno
+                limpio, directorio controlado, broker de
+                capacidades por IPC validado y límites del
+                supervisor de tiempo, salida y mensajes.
 
 Capacidades: si junto al archivo hay un manifiesto.zor, se usa
 para declarar capacidades (o el indicado con --manifiesto).
 Declarar no concede: ninguna capacidad se concede por defecto;
 --conceder la concede de forma explícita (p. ej.
---conceder tiempo.consultar). Un ejecutable generado corre con
-los permisos del usuario: no es un sandbox (Zor Shield, Etapa 5).
+--conceder tiempo.consultar). En modo --aislado la política es
+declarado ∩ concedido y cada operación con capacidad pasa por el
+broker del supervisor; el proceso hijo no recibe ninguna
+capacidad implícita. Ojo: --aislado es separación de proceso con
+broker y límites, no un sandbox fuerte del sistema operativo
+(sin namespaces/seccomp/Landlock/AppContainer en esta etapa).
+--exigir-aislamiento-fuerte falla de forma cerrada sin ejecutar
+nada mientras ese aislamiento no exista. Un ejecutable generado
+con compilar corre con los permisos del usuario, sin Zor Shield.
 
 Códigos de salida: 0 éxito; 1 error de análisis, compilación o
 ejecución; 2 error de uso."
@@ -120,9 +138,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.4.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.5.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.4.0"));
+        assert!(version().contains("zorc 0.5.0"));
         assert!(version().contains("3.0.0"));
     }
 
@@ -136,6 +154,8 @@ mod pruebas {
     #[test]
     fn la_ayuda_documenta_opciones_y_codigos_de_salida() {
         assert!(ayuda().contains("--conceder"));
+        assert!(ayuda().contains("--aislado"));
+        assert!(ayuda().contains("--exigir-aislamiento-fuerte"));
         assert!(ayuda().contains("Códigos de salida"));
     }
 

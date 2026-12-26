@@ -8,7 +8,7 @@
 - **Autor del lenguaje:** A. Vambella Dev
 - **Backend:** generación de código Rust seguro compilado con `rustc` (Etapa 4); LLVM queda como posibilidad futura
 
-> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 4 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas: especificación formal, frontend seguro, runtime intérprete y backend con CLI (`zorc` 0.4.0, especificación 3.0.0). Zor Shield (aislamiento fuerte) corresponde a la Etapa 5 y **no** está implementado: un ejecutable generado corre con los permisos del usuario. Nada de esto está auditado.
+> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 5 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas en Linux: especificación formal, frontend seguro, runtime intérprete, backend con CLI y Zor Shield (`zorc` 0.5.0, especificación 3.0.0). Zor Shield es separación de proceso con broker de capacidades, IPC validado y límites del supervisor (`zorc ejecutar --aislado`); **no** es aislamiento fuerte del sistema operativo en ninguna plataforma todavía, y un ejecutable generado corre con los permisos del usuario. Nada de esto está auditado. Véase [docs/ETAPA_5.md](docs/ETAPA_5.md).
 
 ## Objetivos
 
@@ -43,7 +43,7 @@
 | Analizador semántico | Validar tipos, propiedad, préstamos y capacidades |
 | Codegen | Traducir el AST a Rust seguro por defecto |
 | Runtime | Proveer valores, operaciones y APIs con permisos |
-| Zor Shield | Orquestar módulos aislados y broker de capacidades (Etapa 5, sin implementar) |
+| Zor Shield | Proceso hijo separado, broker de capacidades e IPC validado (Etapa 5, sin sandbox fuerte del SO) |
 | `zor_studio` | Editor gráfico y consola integrados (Etapa 8) |
 
 ## Comandos
@@ -52,13 +52,17 @@
 zorc nuevo mi_proyecto
 zorc compilar mi_archivo.zor [-o salida] [--emitir-rust ruta]
 zorc ejecutar mi_archivo.zor
+zorc ejecutar --aislado mi_archivo.zor [--conceder capacidad]...
 zorc --version
 ```
 
-Implementados en la Etapa 4 (véase [docs/ETAPA_4.md](docs/ETAPA_4.md)).
+Implementados en las Etapas 4 y 5 (véanse
+[docs/ETAPA_4.md](docs/ETAPA_4.md) y [docs/ETAPA_5.md](docs/ETAPA_5.md)).
 `compilar` genera Rust seguro y lo compila con `rustc`; `ejecutar`
-interpreta con el runtime. Las capacidades se declaran en
-`manifiesto.zor` y se conceden solo con `--conceder <capacidad>`.
+interpreta con el runtime, y con `--aislado` corre en un proceso
+hijo separado con broker y límites del supervisor (no un sandbox
+fuerte del SO). Las capacidades se declaran en `manifiesto.zor` y se
+conceden solo con `--conceder <capacidad>`; declarar no concede.
 
 ## Principios de precisión
 

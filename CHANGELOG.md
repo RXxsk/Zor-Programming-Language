@@ -3,6 +3,49 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.5.0 (Etapa 5, Zor Shield)
+
+### Añadido
+
+- Zor Shield (`zorc::shield`): supervisor que carga el manifiesto,
+  calcula la política efectiva (declarado ∩ concedido) y ejecuta el
+  programa en un proceso hijo separado (modo trabajador interno) con
+  entorno limpio, directorio de trabajo controlado y ninguna
+  capacidad concedida localmente. Cada operación con capacidad pasa
+  por el broker del supervisor: hoy solo se atiende `tiempo_actual`
+  (`tiempo.consultar`) si es efectiva; archivos, red, cámara,
+  micrófono, pantalla, `proceso.crear` y capacidades desconocidas se
+  deniegan por defecto aunque se declaren y concedan, hasta que su
+  API llegue en la Etapa 6.
+- IPC tipado, validado y limitado (formato propio, sin
+  dependencias): marcos con longitud acotada, validación estricta de
+  cada mensaje, límites de tamaño, número y ritmo, ids secuenciales
+  y cola acotada. Sin canal de comandos ni de handles; los
+  préstamos nunca cruzan la frontera.
+- Límites del supervisor: tiempo máximo con terminación del hijo
+  (acortable por el manifiesto), tope de salida y de stderr, límite
+  de memoria del manifiesto observado vía `/proc` en Linux y
+  limpieza del hijo en todos los caminos.
+- Adaptadores Linux/Windows/macOS con detección y degradación
+  segura: ningún adaptador aplica sandbox del SO en esta etapa
+  (namespaces/seccomp/Landlock, AppContainer/ACL/Job Objects y
+  sandbox/entitlements quedan pendientes y sin probar en
+  Windows/macOS). Exigir aislamiento fuerte, o una política
+  efectiva con capacidades que lo exigen (§12.2), falla de forma
+  cerrada sin ejecutar nada.
+- CLI `zorc ejecutar --aislado [--exigir-aislamiento-fuerte]
+  [--limite-tiempo-ms <ms>]`, sin cambiar el comportamiento por
+  defecto de `ejecutar`/`compilar`; `compilar --aislado` es error de
+  uso. `docs/ETAPA_5.md`, `docs/ZOR_SHIELD.md` y `docs/SEGURIDAD.md`
+  con la matriz por plataforma y las amenazas no cubiertas.
+- Pruebas de denegación, contención, abuso de IPC (malformado,
+  sobredimensionado, tipo desconocido, inundación), timeout, salida
+  y memoria limitadas y degradación segura (119 pruebas en total).
+
+### Cambiado
+
+- `zorc` sube a 0.5.0; la especificación sigue en 3.0.0.
+
 ## [Sin publicar] — 0.4.0 (Etapa 4, backend y CLI)
 
 ### Añadido

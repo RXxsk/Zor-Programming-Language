@@ -170,6 +170,16 @@ pub trait EntradaSalida: Send {
             .unwrap_or_default();
         i64::try_from(ahora.as_millis()).unwrap_or(i64::MAX)
     }
+
+    /// Consulta de reloj mediada por un broker externo (Zor Shield,
+    /// Etapa 5). Si devuelve `Some`, ese resultado manda: el runtime
+    /// no comprueba capacidades localmente ni lee el reloj del
+    /// proceso, porque la autorización y el reloj viven en el
+    /// supervisor. Por defecto `None`: comprobación local de
+    /// `tiempo.consultar` concedida y reloj de [`Self::ahora_millis`].
+    fn consultar_tiempo(&mut self) -> Option<Result<i64, ErrorEjecucion>> {
+        None
+    }
 }
 
 /// Consola real del proceso: salida estándar y entrada estándar.
@@ -1346,14 +1356,22 @@ impl Interprete {
                     )
                     .en(posicion));
                 }
-                builtins::comprobar_tiempo_actual(&self.contexto.opciones.capacidades)
-                    .map_err(|error| error.en(posicion))?;
-                let ahora = self
+                // Con broker (Zor Shield) la autorización y el reloj
+                // viven en el supervisor: el trabajador no tiene la
+                // capacidad concedida localmente. Sin broker, la
+                // comprobación local de la Etapa 3.
+                let mut entrada_salida = self
                     .contexto
                     .entrada_salida
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .ahora_millis();
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let ahora = if let Some(resultado) = entrada_salida.consultar_tiempo() {
+                    resultado.map_err(|error| error.en(posicion))?
+                } else {
+                    builtins::comprobar_tiempo_actual(&self.contexto.opciones.capacidades)
+                        .map_err(|error| error.en(posicion))?;
+                    entrada_salida.ahora_millis()
+                };
                 Ok(Transito::Propio(ZorVal::Entero(ahora)))
             }
             _ => self.llamada_tarea(nombre, argumentos, entorno, posicion),
