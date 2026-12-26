@@ -6,9 +6,9 @@
 - **Extensión:** `.zor`
 - **Versión de referencia del diseño:** 3.0.0
 - **Autor del lenguaje:** A. Vambella Dev
-- **Backend previsto:** Rust y LLVM, mediante generación de código Rust y herramientas del ecosistema Rust
+- **Backend:** generación de código Rust seguro compilado con `rustc` (Etapa 4); LLVM queda como posibilidad futura
 
-> **Estado del proyecto:** este repositorio contiene documentación fundacional y diseños de arquitectura. No implica que el compilador, runtime, sistema de memoria segura o Zor Shield estén implementados, probados o auditados.
+> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 4 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas: especificación formal, frontend seguro, runtime intérprete y backend con CLI (`zorc` 0.4.0, especificación 3.0.0). Zor Shield (aislamiento fuerte) corresponde a la Etapa 5 y **no** está implementado: un ejecutable generado corre con los permisos del usuario. Nada de esto está auditado.
 
 ## Objetivos
 
@@ -34,7 +34,7 @@
 - [Plan de desarrollo](docs/PLAN_DESARROLLO.md)
 - [Ejemplo: Hola, mundo](ejemplos/hola_mundo.zor)
 
-## Herramientas previstas
+## Herramientas
 
 | Componente | Responsabilidad |
 |---|---|
@@ -43,19 +43,22 @@
 | Analizador semántico | Validar tipos, propiedad, préstamos y capacidades |
 | Codegen | Traducir el AST a Rust seguro por defecto |
 | Runtime | Proveer valores, operaciones y APIs con permisos |
-| Zor Shield | Orquestar módulos aislados y broker de capacidades |
-| `zor_studio` | Editor gráfico y consola integrados |
+| Zor Shield | Orquestar módulos aislados y broker de capacidades (Etapa 5, sin implementar) |
+| `zor_studio` | Editor gráfico y consola integrados (Etapa 8) |
 
-## Comandos previstos
+## Comandos
 
 ```text
 zorc nuevo mi_proyecto
-zorc compilar mi_archivo.zor
+zorc compilar mi_archivo.zor [-o salida] [--emitir-rust ruta]
 zorc ejecutar mi_archivo.zor
 zorc --version
 ```
 
-Estos comandos describen la interfaz objetivo; su disponibilidad se confirmará cuando exista una implementación ejecutable.
+Implementados en la Etapa 4 (véase [docs/ETAPA_4.md](docs/ETAPA_4.md)).
+`compilar` genera Rust seguro y lo compila con `rustc`; `ejecutar`
+interpreta con el runtime. Las capacidades se declaran en
+`manifiesto.zor` y se conceden solo con `--conceder <capacidad>`.
 
 ## Principios de precisión
 
@@ -68,7 +71,7 @@ La documentación distingue entre:
 
 No se debe presentar una característica como implementada, probada o auditada sin evidencia en el repositorio.
 
-## Requisitos de desarrollo previstos
+## Requisitos de desarrollo
 
 - Rust 1.75 o superior como referencia inicial.
 - Cargo y la cadena de herramientas nativa correspondiente al sistema operativo.

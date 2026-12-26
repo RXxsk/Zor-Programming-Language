@@ -1,11 +1,13 @@
 //! Zor: biblioteca del compilador `zorc`.
 //!
-//! Etapa 3: frontend seguro (Etapa 2) y runtime intérprete
-//! implementados según la especificación formal de la Etapa 1
-//! (`docs/ESPECIFICACION.md`). La API de ejecución vive en
-//! [`runtime`] (`zorc::runtime::ejecutar`). Todavía no hay backend ni
-//! CLI de compilación (Etapa 4) ni Zor Shield (Etapa 5): ejecutar es
-//! interpretar en proceso, sin aislamiento fuerte.
+//! Etapa 4: frontend seguro (Etapa 2), runtime intérprete
+//! (Etapa 3) y backend con generación de Rust seguro y CLI
+//! (`nuevo`, `compilar`, `ejecutar`, `--version`) implementados según
+//! la especificación formal de la Etapa 1 (`docs/ESPECIFICACION.md`).
+//! La API de ejecución vive en [`runtime`] y la de generación en
+//! [`codegen`]. Todavía no hay Zor Shield (Etapa 5): un ejecutable
+//! generado corre con los permisos del usuario, sin aislamiento
+//! fuerte.
 //!
 //! Principio de precisión del README: no presentar una característica
 //! como implementada, probada o auditada sin evidencia en el repositorio.
@@ -26,7 +28,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.3.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.4.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -74,8 +76,7 @@ pub fn version() -> String {
     format!("zorc {VERSION_IMPLEMENTACION} (especificación Zor {VERSION_ESPECIFICACION})")
 }
 
-/// Texto de ayuda de la CLI. Describe la interfaz objetivo; los comandos
-/// `nuevo`, `compilar` y `ejecutar` se implementan en la Etapa 4.
+/// Texto de ayuda de la CLI (Etapa 4).
 #[must_use]
 pub fn ayuda() -> &'static str {
     "zorc — compilador de Zor
@@ -84,33 +85,44 @@ Uso:
     zorc --version
     zorc --help
     zorc nuevo <nombre>
-    zorc compilar <archivo.zor>
-    zorc ejecutar <archivo.zor>
+    zorc compilar <archivo.zor> [-o <salida>] [--emitir-rust <ruta>]
+                 [--manifiesto <ruta>] [--conceder <capacidad>]...
+    zorc ejecutar <archivo.zor> [--manifiesto <ruta>]
+                 [--conceder <capacidad>]...
 
-Etapa actual: 3 (frontend seguro y runtime intérprete, como
-biblioteca). Los comandos
-nuevo, compilar y ejecutar todavía no están implementados; véase
-docs/PLAN_DESARROLLO.md."
-}
+Comandos:
+    nuevo       Crea un proyecto nuevo (principal.zor y
+                manifiesto.zor) sin sobrescribir nada.
+    compilar    Analiza el programa, genera Rust seguro y lo
+                compila con rustc a un ejecutable. Sin -o, la
+                salida es el nombre del archivo sin extensión, en
+                el directorio actual.
+    ejecutar    Ejecuta el programa con el runtime intérprete,
+                sin compilarlo a ejecutable.
 
-/// Mensaje honesto para un comando todavía no implementado.
-#[must_use]
-pub fn no_implementado(comando: &str, etapa: u8) -> String {
-    format!("{comando}: no implementado aún (Etapa {etapa} del plan de desarrollo)")
+Capacidades: si junto al archivo hay un manifiesto.zor, se usa
+para declarar capacidades (o el indicado con --manifiesto).
+Declarar no concede: ninguna capacidad se concede por defecto;
+--conceder la concede de forma explícita (p. ej.
+--conceder tiempo.consultar). Un ejecutable generado corre con
+los permisos del usuario: no es un sandbox (Zor Shield, Etapa 5).
+
+Códigos de salida: 0 éxito; 1 error de análisis, compilación o
+ejecución; 2 error de uso."
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::{
-        analizar, analizar_con_manifiesto, ayuda, no_implementado, version, VERSION_ESPECIFICACION,
+        analizar, analizar_con_manifiesto, ayuda, version, VERSION_ESPECIFICACION,
         VERSION_IMPLEMENTACION,
     };
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.3.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.4.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.3.0"));
+        assert!(version().contains("zorc 0.4.0"));
         assert!(version().contains("3.0.0"));
     }
 
@@ -122,8 +134,9 @@ mod pruebas {
     }
 
     #[test]
-    fn un_comando_pendiente_no_finge_exito() {
-        assert!(no_implementado("compilar", 4).contains("no implementado"));
+    fn la_ayuda_documenta_opciones_y_codigos_de_salida() {
+        assert!(ayuda().contains("--conceder"));
+        assert!(ayuda().contains("Códigos de salida"));
     }
 
     #[test]

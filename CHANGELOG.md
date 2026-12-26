@@ -3,6 +3,40 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.4.0 (Etapa 4, backend y CLI)
+
+### Añadido
+
+- Generación de Rust seguro desde el AST ya analizado
+  (`zorc::codegen`): transpila tareas, bloques, control de flujo,
+  `intentar` / `si falla` y `en paralelo` / `hilo` a Rust
+  autocontenido (solo `std`) con la misma semántica del runtime de
+  la Etapa 3 (Move/Clone, operaciones comprobadas, formato de
+  `mostrar`, límites de pasos y llamadas). El código generado lleva
+  `#![forbid(unsafe_code)]` y no contiene `unsafe`; si el frontend
+  rechaza el programa no se genera nada.
+- CLI completa: `zorc nuevo <nombre>` (crea `principal.zor` y
+  `manifiesto.zor` sin sobrescribir), `zorc compilar <archivo.zor>
+  [-o <salida>] [--emitir-rust <ruta>]` (invoca `rustc` con
+  argumentos separados, sin shell), `zorc ejecutar <archivo.zor>`
+  (interpreta con el runtime) y `zorc --version` / `--help`.
+  Capacidades: manifiesto junto al archivo o `--manifiesto`, y
+  concesión explícita con `--conceder <capacidad>`; ninguna se
+  concede por defecto. Códigos de salida: 0 éxito, 1 error de
+  análisis/compilación/ejecución, 2 error de uso.
+- Pruebas end-to-end: los 9 ejemplos se compilan con
+  `zorc compilar` y los ejecutables producen la salida verificada
+  en la Etapa 3; los 14 casos negativos no generan ejecutable;
+  `nuevo`, `ejecutar`, capacidades y errores de uso cubiertos
+  (91 pruebas en total).
+- `docs/ETAPA_4.md` con el resumen de la etapa, decisiones y
+  limitaciones conocidas del backend y la CLI.
+- Checkboxes de la Etapa 4 marcados en `docs/PLAN_DESARROLLO.md`.
+
+### Cambiado
+
+- `zorc` sube a 0.4.0; la especificación sigue en 3.0.0.
+
 ## [Sin publicar] — 0.3.0 (Etapa 3, runtime)
 
 ### Añadido

@@ -10,10 +10,12 @@ implementados. Siguiendo los principios de precisión del proyecto:
 **Diseñado** no es **Implementado**, **Probado** ni **Auditado**. Desde
 la Etapa 2, la implementación `zorc` reconoce esta gramática con su
 frontend seguro (lexer, parser, análisis semántico y de tipos,
-propiedad/préstamos y capacidades), y desde la Etapa 3 (`zorc`
-0.3.0) también la ejecuta con su runtime intérprete como biblioteca.
-Compilar a ejecutables y la CLI corresponden a la Etapa 4, y el
-aislamiento fuerte de Zor Shield a la Etapa 5.
+propiedad/préstamos y capacidades), desde la Etapa 3 también la
+ejecuta con su runtime intérprete como biblioteca, y desde la
+Etapa 4 (`zorc` 0.4.0) compila a ejecutables generando Rust seguro
+y ofrece la CLI `nuevo` / `compilar` / `ejecutar` / `--version`.
+El aislamiento fuerte de Zor Shield corresponde a la Etapa 5: un
+ejecutable generado corre con los permisos del usuario.
 
 Las decisiones que la documentación fundacional dejaba abiertas se
 resuelven aquí con valores por defecto coherentes con esa documentación
@@ -766,7 +768,9 @@ señaladas para revisión del autor:
   Desde la Etapa 3, los ejemplos positivos además se ejecutan contra
   el runtime con entrada/salida inyectada y deben producir la salida
   esperada; los casos negativos siguen fallando en el frontend antes
-  de ejecutar nada. Compilar a ejecutables corresponde a la Etapa 4.
+  de ejecutar nada. Desde la Etapa 4, los ejemplos positivos además
+  se compilan con `zorc compilar` y los ejecutables producen la
+  misma salida; los casos negativos no generan ejecutable.
 - Un cambio incompatible con esta especificación exige registrarlo en
   el historial de cambios y reflejarlo en gramática, ejemplos,
   documentación y pruebas, como ya pedía la versión inicial.

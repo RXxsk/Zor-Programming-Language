@@ -36,11 +36,11 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Errores tipados y pruebas de memoria/recursos/concurrencia.
 
 ## Etapa 4 — Backend y CLI
-- [ ] Generación de Rust seguro.
-- [ ] Bloquear `unsafe` no autorizado.
-- [ ] Integración segura con rustc/Cargo.
-- [ ] `zorc nuevo`, `compilar`, `ejecutar`, `--version`.
-- [ ] Pruebas end-to-end.
+- [x] Generación de Rust seguro.
+- [x] Bloquear `unsafe` no autorizado.
+- [x] Integración segura con rustc/Cargo.
+- [x] `zorc nuevo`, `compilar`, `ejecutar`, `--version`.
+- [x] Pruebas end-to-end.
 
 ## Etapa 5 — Zor Shield
 - [ ] Manifiesto de módulos y capacidades.

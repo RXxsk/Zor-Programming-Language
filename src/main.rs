@@ -1,45 +1,416 @@
-//! Punto de entrada de la CLI `zorc`.
+//! Punto de entrada de la CLI `zorc` (Etapa 4).
 //!
-//! Etapa 0: solo `--version` y `--help` funcionan. Los demás comandos
-//! existen como interfaz objetivo y devuelven un error claro, sin fingir
-//! que compilan o ejecutan. Su implementación corresponde a la Etapa 4.
+//! Comandos: `nuevo`, `compilar`, `ejecutar`, `--version` y
+//! `--help`. `compilar` analiza con el frontend, genera Rust seguro
+//! ([`zorc::codegen`]) y lo compila invocando `rustc` con argumentos
+//! separados, nunca con concatenación de shell. `ejecutar`
+//! interpreta el programa con el runtime de la Etapa 3, sin
+//! compilarlo a ejecutable; la salida y los errores coinciden con
+//! la especificación en ambos caminos.
+//!
+//! Capacidades: junto al archivo se busca `manifiesto.zor` (o el
+//! indicado con `--manifiesto`) para declararlas; ninguna se concede
+//! por defecto y `--conceder <capacidad>` la concede de forma
+//! explícita. Un ejecutable generado corre con los permisos del
+//! usuario: no es Zor Shield ni un sandbox (Etapa 5).
+//!
+//! Códigos de salida: 0 éxito; 1 error de análisis, compilación o
+//! ejecución; 2 error de uso.
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
 use std::env;
-use std::process::ExitCode;
-use zorc::{ayuda, no_implementado, version};
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+use zorc::codegen::{generar_desde_fuente, OpcionesGeneracion};
+use zorc::runtime::{
+    ejecutar_con_opciones, CapacidadesConcedidas, Consola, ErrorPrograma, OpcionesEjecucion,
+};
+use zorc::{ayuda, version};
+
+/// Capacidades conocidas (especificación §11.2).
+const CAPACIDADES_CONOCIDAS: [&str; 8] = [
+    "camara.capturar",
+    "microfono.capturar",
+    "pantalla.mostrar",
+    "archivos.leer",
+    "archivos.escribir",
+    "red.conectar",
+    "tiempo.consultar",
+    "proceso.crear",
+];
 
 fn main() -> ExitCode {
-    let argumentos: Vec<String> = env::args().collect();
-    match argumentos.get(1).map(String::as_str) {
-        None => {
-            eprintln!("{}", ayuda());
-            ExitCode::from(2)
-        }
-        Some("--version" | "-V") => {
+    let argumentos: Vec<String> = env::args().skip(1).collect();
+    let Some(comando) = argumentos.first().map(String::as_str) else {
+        eprintln!("{}", ayuda());
+        return ExitCode::from(2);
+    };
+    let resto = &argumentos[1..];
+    match comando {
+        "--version" | "-V" if resto.is_empty() => {
             println!("{}", version());
             ExitCode::SUCCESS
         }
-        Some("--help" | "-h" | "ayuda") => {
+        "--help" | "-h" | "ayuda" if resto.is_empty() => {
             println!("{}", ayuda());
             ExitCode::SUCCESS
         }
-        Some("nuevo") => {
-            eprintln!("{}", no_implementado("zorc nuevo", 4));
-            ExitCode::from(2)
+        "nuevo" => comando_nuevo(resto),
+        "compilar" => comando_compilar(resto),
+        "ejecutar" => comando_ejecutar(resto),
+        "--version" | "-V" | "--help" | "-h" | "ayuda" => {
+            error_uso("ese comando no admite argumentos")
         }
-        Some("compilar") => {
-            eprintln!("{}", no_implementado("zorc compilar", 4));
-            ExitCode::from(2)
+        otro => error_uso(&format!("comando desconocido: {otro}")),
+    }
+}
+
+fn error_uso(mensaje: &str) -> ExitCode {
+    eprintln!("error de uso: {mensaje}\n\n{}", ayuda());
+    ExitCode::from(2)
+}
+
+fn error(mensaje: &str) -> ExitCode {
+    eprintln!("error: {mensaje}");
+    ExitCode::from(1)
+}
+
+/// Opciones compartidas de `compilar` y `ejecutar`.
+#[derive(Default)]
+struct OpcionesCli {
+    archivo: Option<PathBuf>,
+    salida: Option<PathBuf>,
+    emitir_rust: Option<PathBuf>,
+    manifiesto: Option<PathBuf>,
+    concedidas: BTreeSet<String>,
+}
+
+fn analizar_opciones(
+    argumentos: &[String],
+    permitir_salida: bool,
+) -> Result<OpcionesCli, ExitCode> {
+    let mut opciones = OpcionesCli::default();
+    let mut indice = 0;
+    while indice < argumentos.len() {
+        let argumento = &argumentos[indice];
+        let mut valor = |nombre: &str| -> Result<PathBuf, ExitCode> {
+            indice += 1;
+            argumentos
+                .get(indice)
+                .map(PathBuf::from)
+                .ok_or_else(|| error_uso(&format!("{nombre} exige un valor")))
+        };
+        match argumento.as_str() {
+            "-o" if permitir_salida => opciones.salida = Some(valor("-o")?),
+            "--emitir-rust" if permitir_salida => {
+                opciones.emitir_rust = Some(valor("--emitir-rust")?);
+            }
+            "--manifiesto" => opciones.manifiesto = Some(valor("--manifiesto")?),
+            "--conceder" => {
+                let capacidad = valor("--conceder")?;
+                let capacidad = capacidad.to_string_lossy().into_owned();
+                if !CAPACIDADES_CONOCIDAS.contains(&capacidad.as_str()) {
+                    return Err(error_uso(&format!(
+                        "capacidad desconocida: {capacidad} (conocidas: {})",
+                        CAPACIDADES_CONOCIDAS.join(", ")
+                    )));
+                }
+                opciones.concedidas.insert(capacidad);
+            }
+            otro if otro.starts_with('-') => {
+                return Err(error_uso(&format!("opción desconocida: {otro}")));
+            }
+            _ => {
+                if opciones.archivo.is_some() {
+                    return Err(error_uso("solo se admite un archivo .zor"));
+                }
+                opciones.archivo = Some(PathBuf::from(argumento));
+            }
         }
-        Some("ejecutar") => {
-            eprintln!("{}", no_implementado("zorc ejecutar", 4));
-            ExitCode::from(2)
+        indice += 1;
+    }
+    if opciones.archivo.is_none() {
+        return Err(error_uso("falta el archivo .zor"));
+    }
+    Ok(opciones)
+}
+
+/// Lee el programa y su manifiesto: el indicado con `--manifiesto`
+/// o, si existe, el `manifiesto.zor` junto al archivo.
+fn leer_programa(opciones: &OpcionesCli) -> Result<(PathBuf, String, Option<String>), ExitCode> {
+    let archivo = opciones.archivo.clone().expect("comprobado en opciones");
+    if archivo.extension() != Some(std::ffi::OsStr::new("zor")) {
+        return Err(error_uso(&format!(
+            "el archivo debe tener extensión .zor: {}",
+            archivo.display()
+        )));
+    }
+    let fuente = fs::read_to_string(&archivo)
+        .map_err(|fallo| error(&format!("no se pudo leer {}: {fallo}", archivo.display())))?;
+    let ruta_manifiesto = if let Some(ruta) = &opciones.manifiesto {
+        Some(ruta.clone())
+    } else {
+        let junto = archivo.with_file_name("manifiesto.zor");
+        if junto != archivo && junto.is_file() {
+            Some(junto)
+        } else {
+            None
         }
-        Some(otro) => {
-            eprintln!("comando desconocido: {otro}\n\n{}", ayuda());
-            ExitCode::from(2)
+    };
+    let manifiesto = match ruta_manifiesto {
+        Some(ruta) => Some(fs::read_to_string(&ruta).map_err(|fallo| {
+            error(&format!(
+                "no se pudo leer el manifiesto {}: {fallo}",
+                ruta.display()
+            ))
+        })?),
+        None => None,
+    };
+    Ok((archivo, fuente, manifiesto))
+}
+
+fn mostrar_diagnosticos(archivo: &Path, diagnosticos: &[zorc::ast::Diagnostico]) {
+    for diagnostico in diagnosticos {
+        eprintln!(
+            "{}:{}: [{}] {}",
+            archivo.display(),
+            diagnostico.posicion,
+            diagnostico.categoria,
+            diagnostico.mensaje
+        );
+    }
+}
+
+fn comando_nuevo(argumentos: &[String]) -> ExitCode {
+    let [nombre] = argumentos else {
+        return error_uso("uso: zorc nuevo <nombre>");
+    };
+    if !nombre_valido(nombre) {
+        return error_uso(&format!(
+            "nombre de proyecto inválido: {nombre} (letras, dígitos, «_» y «-», empezando por letra o «_»)"
+        ));
+    }
+    let directorio = PathBuf::from(nombre);
+    if directorio.exists() || directorio.is_symlink() {
+        return error(&format!("ya existe «{nombre}»: no se sobrescribe nada"));
+    }
+    if let Err(fallo) = fs::create_dir(&directorio) {
+        return error(&format!("no se pudo crear «{nombre}»: {fallo}"));
+    }
+    let principal = directorio.join("principal.zor");
+    let manifiesto = directorio.join("manifiesto.zor");
+    let contenido_principal = "# Programa principal de Zor\nmostrar \"Hola, mundo desde Zor\"\n";
+    let contenido_manifiesto =
+        format!("aplicacion \"{nombre}\"\n    modulo Principal\n        proceso principal\n");
+    for (ruta, contenido) in [
+        (&principal, contenido_principal),
+        (&manifiesto, contenido_manifiesto.as_str()),
+    ] {
+        if let Err(fallo) = escribir_sin_sobrescribir(ruta, contenido) {
+            return error(&format!("no se pudo crear {}: {fallo}", ruta.display()));
         }
+    }
+    println!("Proyecto Zor creado en {nombre}/");
+    println!("  {}", principal.display());
+    println!("  {}", manifiesto.display());
+    println!("Ejecútalo con: zorc ejecutar {}", principal.display());
+    ExitCode::SUCCESS
+}
+
+fn nombre_valido(nombre: &str) -> bool {
+    let mut caracteres = nombre.chars();
+    match caracteres.next() {
+        Some(primero) if primero.is_alphabetic() || primero == '_' => {}
+        _ => return false,
+    }
+    nombre
+        .chars()
+        .all(|caracter| caracter.is_alphanumeric() || caracter == '_' || caracter == '-')
+}
+
+fn escribir_sin_sobrescribir(ruta: &Path, contenido: &str) -> std::io::Result<()> {
+    let mut archivo = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(ruta)?;
+    archivo.write_all(contenido.as_bytes())
+}
+
+fn comando_ejecutar(argumentos: &[String]) -> ExitCode {
+    let opciones = match analizar_opciones(argumentos, false) {
+        Ok(opciones) => opciones,
+        Err(codigo) => return codigo,
+    };
+    let (archivo, fuente, manifiesto) = match leer_programa(&opciones) {
+        Ok(datos) => datos,
+        Err(codigo) => return codigo,
+    };
+    let mut concedidas = CapacidadesConcedidas::ninguna();
+    for capacidad in &opciones.concedidas {
+        concedidas.conceder(capacidad);
+    }
+    let opciones_ejecucion = OpcionesEjecucion::default().con_capacidades(concedidas);
+    match ejecutar_con_opciones(&fuente, manifiesto.as_deref(), opciones_ejecucion, Consola) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(ErrorPrograma::Compilacion(diagnosticos)) => {
+            mostrar_diagnosticos(&archivo, &diagnosticos);
+            ExitCode::from(1)
+        }
+        Err(ErrorPrograma::Ejecucion(fallo)) => {
+            match fallo.posicion {
+                Some(posicion) => eprintln!(
+                    "{}:{posicion}: [{}] {}",
+                    archivo.display(),
+                    fallo.categoria,
+                    fallo.mensaje
+                ),
+                None => eprintln!("[{}] {}", fallo.categoria, fallo.mensaje),
+            }
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn comando_compilar(argumentos: &[String]) -> ExitCode {
+    let opciones = match analizar_opciones(argumentos, true) {
+        Ok(opciones) => opciones,
+        Err(codigo) => return codigo,
+    };
+    let (archivo, fuente, manifiesto) = match leer_programa(&opciones) {
+        Ok(datos) => datos,
+        Err(codigo) => return codigo,
+    };
+    let salida = if let Some(salida) = &opciones.salida {
+        salida.clone()
+    } else {
+        let nombre = archivo.file_stem().map_or_else(
+            || "programa".to_string(),
+            |nombre| nombre.to_string_lossy().into_owned(),
+        );
+        PathBuf::from(if cfg!(windows) {
+            format!("{nombre}.exe")
+        } else {
+            nombre
+        })
+    };
+    if salida
+        .extension()
+        .is_some_and(|extension| extension == "zor")
+    {
+        return error_uso("la salida no puede ser un archivo .zor");
+    }
+    if let Some(padre) = salida.parent() {
+        if !padre.as_os_str().is_empty() && !padre.is_dir() {
+            return error(&format!(
+                "el directorio de salida no existe: {}",
+                padre.display()
+            ));
+        }
+    }
+    // Análisis primero: si el frontend rechaza el programa no se
+    // genera Rust ni ejecutable.
+    let opciones_generacion =
+        OpcionesGeneracion::default().con_capacidades(opciones.concedidas.clone());
+    let rust = match generar_desde_fuente(&fuente, manifiesto.as_deref(), &opciones_generacion) {
+        Ok(rust) => rust,
+        Err(diagnosticos) => {
+            mostrar_diagnosticos(&archivo, &diagnosticos);
+            return ExitCode::from(1);
+        }
+    };
+    if let Some(ruta_rust) = &opciones.emitir_rust {
+        if let Err(fallo) = fs::write(ruta_rust, &rust) {
+            return error(&format!(
+                "no se pudo escribir el Rust generado en {}: {fallo}",
+                ruta_rust.display()
+            ));
+        }
+        println!("Rust generado: {}", ruta_rust.display());
+    }
+    match compilar_con_rustc(&rust, &salida) {
+        Ok(()) => {
+            println!("Ejecutable creado: {}", salida.display());
+            ExitCode::SUCCESS
+        }
+        Err(mensaje) => error(&mensaje),
+    }
+}
+
+/// Compila el Rust generado invocando `rustc` con argumentos
+/// separados (nunca concatenación de shell), en un directorio
+/// temporal que se limpia al terminar. Las rutas temporales se
+/// remapean para no filtrarlas en el binario ni en los diagnósticos.
+fn compilar_con_rustc(rust: &str, salida: &Path) -> Result<(), String> {
+    let temporal = directorio_temporal()?;
+    let resultado = compilar_en(&temporal, rust, salida);
+    let _ = fs::remove_dir_all(&temporal);
+    resultado
+}
+
+fn directorio_temporal() -> Result<PathBuf, String> {
+    let base = env::temp_dir();
+    for intento in 0..100 {
+        let ruta = base.join(format!("zorc-compilar-{}-{intento}", std::process::id()));
+        match fs::create_dir(&ruta) {
+            Ok(()) => return Ok(ruta),
+            Err(fallo) if fallo.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(fallo) => {
+                return Err(format!(
+                    "no se pudo crear el directorio temporal de compilación: {fallo}"
+                ));
+            }
+        }
+    }
+    Err("no se pudo crear el directorio temporal de compilación".to_string())
+}
+
+fn compilar_en(temporal: &Path, rust: &str, salida: &Path) -> Result<(), String> {
+    let fuente_rust = temporal.join("programa.rs");
+    fs::write(&fuente_rust, rust)
+        .map_err(|fallo| format!("no se pudo escribir el Rust generado: {fallo}"))?;
+    let salida_absoluta = if salida.is_absolute() {
+        salida.to_path_buf()
+    } else {
+        env::current_dir()
+            .map_err(|fallo| format!("no se pudo resolver el directorio actual: {fallo}"))?
+            .join(salida)
+    };
+    let rustc = env::var_os("ZORC_RUSTC").unwrap_or_else(|| "rustc".into());
+    let remapeo = format!("--remap-path-prefix={}=.", temporal.display());
+    let resultado = Command::new(&rustc)
+        .arg("--edition=2021")
+        .arg("-C")
+        .arg("opt-level=2")
+        .arg("-C")
+        .arg("debuginfo=0")
+        .arg(&remapeo)
+        .arg("-o")
+        .arg(&salida_absoluta)
+        .arg(&fuente_rust)
+        .output();
+    let salida_comando = match resultado {
+        Ok(salida_comando) => salida_comando,
+        Err(fallo) if fallo.kind() == std::io::ErrorKind::NotFound => {
+            return Err(
+                "no se encontró rustc: instala Rust (https://rustup.rs) o define ZORC_RUSTC con su ruta"
+                    .to_string(),
+            );
+        }
+        Err(fallo) => return Err(format!("no se pudo ejecutar rustc: {fallo}")),
+    };
+    if salida_comando.status.success() {
+        Ok(())
+    } else {
+        let detalle = String::from_utf8_lossy(&salida_comando.stderr)
+            .replace(&temporal.display().to_string(), ".");
+        Err(format!(
+            "rustc rechazó el código generado (esto es un fallo de zorc, no de tu programa):\n{}",
+            detalle.trim_end()
+        ))
     }
 }
