@@ -3,6 +3,36 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.2.0 (Etapa 2, frontend seguro)
+
+### Añadido
+
+- Frontend completo como biblioteca: lexer con indentación de cuatro
+  espacios y palabras clave compuestas, parser y AST con posiciones,
+  diagnósticos por categoría con línea y columna, análisis semántico y
+  de tipos, comprobador de propiedad/préstamos y comprobador de
+  capacidades con manifiesto `manifiesto.zor` y denegación por defecto.
+  API pública: `zorc::analizar` y `zorc::analizar_con_manifiesto`.
+- Pruebas de conformidad ejecutadas contra el frontend: los 9 ejemplos
+  pasan sin errores y los 14 casos negativos fallan con la categoría
+  esperada, además de pruebas unitarias por módulo (47 en total).
+- `docs/ETAPA_2.md` con el resumen de la etapa, decisiones y
+  limitaciones conocidas del frontend.
+- Checkboxes de la Etapa 2 marcados en `docs/PLAN_DESARROLLO.md`.
+
+### Cambiado
+
+- La implementación `zorc` sube de 0.1.0 a 0.2.0 por el frontend
+  implementado. La especificación sigue en 3.0.0, con una aclaración de
+  gramática: el acceso a campo `error.categoria`/`error.mensaje` que la
+  sección 9.1 ya usaba entra en la EBNF de la sección 4.
+
+### Notas
+
+- Analizar no es compilar ni ejecutar: no hay runtime, backend, CLI de
+  compilación ni Zor Shield (Etapas 3 a 5). `nuevo`, `compilar` y
+  `ejecutar` siguen sin implementar hasta la Etapa 4.
+
 ## [Sin publicar] — Etapa 1 (especificación formal)
 
 ### Añadido

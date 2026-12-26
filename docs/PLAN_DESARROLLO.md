@@ -21,12 +21,12 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Ejemplos y pruebas de conformidad.
 
 ## Etapa 2 — Frontend seguro
-- [ ] Lexer, indentación, parser y AST.
-- [ ] Diagnósticos.
-- [ ] Análisis semántico y de tipos.
-- [ ] Comprobador de propiedad/préstamos.
-- [ ] Comprobador de capacidades.
-- [ ] Pruebas positivas y negativas.
+- [x] Lexer, indentación, parser y AST.
+- [x] Diagnósticos.
+- [x] Análisis semántico y de tipos.
+- [x] Comprobador de propiedad/préstamos.
+- [x] Comprobador de capacidades.
+- [x] Pruebas positivas y negativas.
 
 ## Etapa 3 — Runtime
 - [ ] ZorVal y política Move/Clone.

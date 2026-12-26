@@ -7,9 +7,11 @@
 [plan de desarrollo](PLAN_DESARROLLO.md). Este documento define el
 lenguaje; no afirma que exista un compilador, un runtime o Zor Shield
 implementados. Siguiendo los principios de precisión del proyecto:
-**Diseñado** no es **Implementado**, **Probado** ni **Auditado**. La
-implementación `zorc` sigue en la versión 0.1.0 (Etapa 0) y todavía no
-reconoce esta gramática; eso corresponde a las Etapas 2 a 4.
+**Diseñado** no es **Implementado**, **Probado** ni **Auditado**. Desde
+la Etapa 2, la implementación `zorc` 0.2.0 reconoce esta gramática con
+su frontend seguro (lexer, parser, análisis semántico y de tipos,
+propiedad/préstamos y capacidades); analizar un programa no lo compila
+ni lo ejecuta, eso corresponde a las Etapas 3 y 4.
 
 Las decisiones que la documentación fundacional dejaba abiertas se
 resuelven aquí con valores por defecto coherentes con esa documentación
@@ -212,8 +214,9 @@ expresion_producto
                 ::= expresion_unaria { ( "*" | "/" | "%" ) expresion_unaria }
 expresion_unaria ::= [ "-" | "no" ] expresion_unaria | expresion_postfija
 expresion_postfija
-                ::= expresion_primaria { indice | llamada_argumentos }
+                ::= expresion_primaria { indice | llamada_argumentos | campo }
 indice          ::= "[" expresion "]"
+campo           ::= "." IDENTIFICADOR   (* solo error.categoria/mensaje, §9.1 *)
 llamada_argumentos ::= "(" [ argumentos ] ")"
 argumentos      ::= expresion { "," expresion }
 llamada         ::= IDENTIFICADOR "(" [ argumentos ] ")"
@@ -755,13 +758,11 @@ señaladas para revisión del autor:
   `tests/conformidad/`, catalogados en su `README.md`. Cada caso
   negativo declara la categoría de error esperada
   (`# error-esperado: <categoría>`) en su primera línea.
-- En la Etapa 1 no hay parser, así que ninguna prueba afirma que estos
-  programas compilen o se ejecuten: la prueba de conformidad actual
-  verifica el catálogo, la existencia de los casos y los invariantes
-  comprobables sin parser (indentación de cuatro espacios, sin
-  tabuladores, ejemplos presentes). Cuando exista el frontend
-  (Etapa 2), estos mismos casos pasarán a ejecutarse contra él sin
-  cambiar su significado.
+- Desde la Etapa 2, estos casos se ejecutan contra el frontend real:
+  los ejemplos positivos deben pasar el análisis completo sin errores
+  y cada caso negativo debe ser rechazado con su categoría esperada.
+  Analizar no es compilar ni ejecutar; eso corresponde a las Etapas 3
+  y 4.
 - Un cambio incompatible con esta especificación exige registrarlo en
   el historial de cambios y reflejarlo en gramática, ejemplos,
   documentación y pruebas, como ya pedía la versión inicial.

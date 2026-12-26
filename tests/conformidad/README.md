@@ -1,12 +1,13 @@
-# Pruebas de conformidad de Zor (Etapa 1)
+# Pruebas de conformidad de Zor (Etapas 1 y 2)
 
-Casos que fijan el significado de `docs/ESPECIFICACION.md`. En la
-Etapa 1 todavía no hay parser: ninguna prueba afirma que estos
-programas compilen o se ejecuten. La prueba `tests/conformidad.rs`
-verifica el catálogo, la existencia de cada caso y los invariantes
-comprobables sin parser (indentación de cuatro espacios y ausencia de
-tabuladores en los ejemplos positivos). Cuando exista el frontend
-(Etapa 2), estos mismos casos se ejecutarán contra él.
+Casos que fijan el significado de `docs/ESPECIFICACION.md`. Desde la
+Etapa 2 se ejecutan contra el frontend real (`zorc::analizar`): los
+ejemplos positivos deben pasar lexer, parser, análisis semántico y de
+tipos, propiedad/préstamos y capacidades sin errores, y cada caso
+negativo debe ser rechazado con la categoría declarada en su primera
+línea. Analizar no es compilar ni ejecutar: eso corresponde a las
+Etapas 3 y 4. La prueba `tests/conformidad.rs` también verifica este
+catálogo.
 
 ## Casos positivos
 
@@ -29,7 +30,7 @@ especificación:
 
 Viven en `tests/conformidad/negativos/`. Cada uno declara en su primera
 línea la categoría de error esperada (`# error-esperado: <categoría>`)
-y debe ser rechazado por esa razón cuando exista el frontend:
+y debe ser rechazado por esa razón por el frontend:
 
 | Archivo | Categoría | Razón |
 |---|---|---|

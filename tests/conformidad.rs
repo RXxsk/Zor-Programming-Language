@@ -1,12 +1,12 @@
-//! Pruebas de conformidad de la especificación (Etapa 1).
+//! Pruebas de conformidad de la especificación (Etapas 1 y 2).
 //!
-//! Todavía no hay parser (eso es la Etapa 2), así que estas pruebas no
-//! afirman que los programas compilen ni se ejecuten. Verifican el
-//! catálogo de `tests/conformidad/README.md`, la existencia de cada
-//! caso y los invariantes comprobables sin parser: los ejemplos
-//! positivos usan indentación de múltiplos de cuatro espacios y no
-//! contienen tabuladores, y cada caso negativo declara su categoría
-//! de error esperada.
+//! Desde la Etapa 2 estos casos se ejecutan contra el frontend real
+//! (`zorc::analizar`): los ejemplos positivos deben pasar lexer, parser,
+//! análisis semántico y de tipos, propiedad/préstamos y capacidades sin
+//! errores, y cada caso negativo debe ser rechazado con la categoría
+//! declarada en su primera línea. Analizar no es compilar ni ejecutar:
+//! eso corresponde a las Etapas 3 y 4. También se verifica el catálogo
+//! de `tests/conformidad/README.md`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -148,6 +148,54 @@ fn especificacion_cubre_los_temas_de_la_etapa_1() {
         assert!(
             especificacion.contains(tema),
             "la especificación no cubre «{tema}»"
+        );
+    }
+}
+
+#[test]
+fn ejemplos_positivos_pasan_el_frontend() {
+    for nombre in EJEMPLOS_POSITIVOS {
+        let ruta = Path::new("ejemplos").join(nombre);
+        let contenido = leer(&ruta);
+        if let Err(diagnosticos) = zorc::analizar(&contenido) {
+            panic!(
+                "{}: el frontend lo rechazó: {}",
+                ruta.display(),
+                diagnosticos
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            );
+        }
+    }
+}
+
+#[test]
+fn casos_negativos_fallan_con_la_categoria_esperada() {
+    let casos = casos_negativos();
+    assert_eq!(casos.len(), 14, "se esperaban los 14 casos de la Etapa 1");
+    for ruta in &casos {
+        let contenido = leer(ruta);
+        let esperada = contenido
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .strip_prefix("# error-esperado: ")
+            .expect("categoría esperada");
+        let diagnosticos = zorc::analizar(&contenido)
+            .expect_err(&format!("{}: el frontend debió rechazarlo", ruta.display()));
+        assert!(
+            diagnosticos
+                .iter()
+                .any(|d| d.categoria.nombre() == esperada),
+            "{}: se esperaba categoría «{esperada}» y se obtuvo: {}",
+            ruta.display(),
+            diagnosticos
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ")
         );
     }
 }
