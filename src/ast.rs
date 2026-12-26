@@ -131,6 +131,11 @@ pub enum Tipo {
     Mapa,
     /// Ausencia de valor. Categoría copia.
     Nulo,
+    /// Canal de concurrencia acotado (cierre de parciales Etapa 6).
+    /// El manejador es categoría copia: copiarlo comparte el mismo
+    /// canal sincronizado internamente, sin alias mutable a los
+    /// valores que viajan por él (esos se mueven).
+    Canal,
 }
 
 impl Tipo {
@@ -145,6 +150,7 @@ impl Tipo {
             Self::Lista => "Lista",
             Self::Mapa => "Mapa",
             Self::Nulo => "Nulo",
+            Self::Canal => "Canal",
         }
     }
 
@@ -159,6 +165,7 @@ impl Tipo {
             "Lista" => Some(Self::Lista),
             "Mapa" => Some(Self::Mapa),
             "Nulo" => Some(Self::Nulo),
+            "Canal" => Some(Self::Canal),
             _ => None,
         }
     }
@@ -169,7 +176,7 @@ impl Tipo {
     pub const fn es_copia(self) -> bool {
         matches!(
             self,
-            Self::Entero | Self::Decimal | Self::Booleano | Self::Nulo
+            Self::Entero | Self::Decimal | Self::Booleano | Self::Nulo | Self::Canal
         )
     }
 }
@@ -195,6 +202,16 @@ pub enum Elemento {
     Tarea(Tarea),
     /// Instrucción del programa principal.
     Instruccion(Instruccion),
+    /// `usar <paquete>`: importa las tareas de un paquete local
+    /// declarado en el manifiesto y bloqueado en `zor.lock`. Solo
+    /// es válido tras resolverlo contra el proyecto (CLI); el
+    /// frontend sin proyecto lo rechaza.
+    Usar {
+        /// Nombre de la dependencia importada.
+        paquete: String,
+        /// Posición de la palabra `usar`.
+        posicion: Posicion,
+    },
 }
 
 /// Definición de tarea (especificación §4 y §8.4).

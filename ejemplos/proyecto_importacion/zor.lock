@@ -1,0 +1,11 @@
+# zor.lock — bloqueo de dependencias locales de Zor (Etapa 6).
+# Generado por zorc. No editar a mano: regenerar y verificar.
+# El hash es SHA-256 de integridad local del contenido; no es una firma.
+formato = "zor.lock"
+version = 1
+
+[[paquete]]
+nombre = "saludo"
+ruta = "paquetes/saludo"
+version = "0.1.0"
+hash = "be490e23f9e2a139825c9045991b1a1dc068eb89fc37360860c9271b74d54637"

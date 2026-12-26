@@ -21,6 +21,7 @@ const EJEMPLOS_POSITIVOS: &[&str] = &[
     "prestamos.zor",
     "concurrencia.zor",
     "entrada_salida.zor",
+    "canales.zor",
 ];
 
 const CATEGORIAS: &[&str] = &[

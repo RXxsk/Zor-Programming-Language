@@ -11,7 +11,9 @@
 //! intérprete maneja aparte y que nunca se almacenan en colecciones
 //! (especificación §8.2).
 
+use std::collections::VecDeque;
 use std::fmt;
+use std::sync::{Arc, Condvar, Mutex};
 
 use crate::ast::{ClaveMapa, Tipo};
 
@@ -27,7 +29,7 @@ pub const LIMITE_PROFUNDIDAD_VALOR: usize = 200;
 /// La igualdad es por valor (especificación §5.2): dos listas o mapas
 /// son iguales si sus elementos lo son, en orden de inserción para el
 /// mapa. `Decimal` sigue IEEE 754: `NaN` no es igual a sí mismo.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum ZorVal {
     /// Entero con signo de 64 bits. Tipo copia.
     Entero(i64),
@@ -54,6 +56,190 @@ pub enum ZorVal {
         /// Mensaje en español, pensado para quien escribe el programa.
         mensaje: String,
     },
+    /// Canal de concurrencia acotado y homogéneo. El manejador es
+    /// categoría copia (comparte el mismo canal); los valores que
+    /// viajan se mueven y nunca son préstamos ni canales.
+    Canal(Arc<CanalZor>),
+}
+
+/// Capacidad máxima de un canal, en mensajes en espera.
+pub const LIMITE_CAPACIDAD_CANAL: usize = 1024;
+/// Tamaño aproximado máximo de un mensaje de canal, en bytes.
+pub const LIMITE_BYTES_MENSAJE_CANAL: usize = 1_000_000;
+
+struct EstadoCanal {
+    cola: VecDeque<ZorVal>,
+    capacidad: usize,
+    cerrado: bool,
+    tipo_elemento: Option<Tipo>,
+}
+
+/// Canal acotado entre hilos de un mismo programa: cola FIFO con
+/// contrapresión (`enviar` espera si está lleno, `recibir` espera si
+/// está vacío y abierto). Cerrar despierta a los bloqueados: quien
+/// enviaba recibe error `canal` y quien recibía drena lo que quede
+/// antes del error. El primer envío fija el tipo de elemento; otro
+/// tipo es error `tipos`. Sin memoria mutable compartida: cada
+/// mensaje se mueve de un hilo a otro.
+pub struct CanalZor {
+    estado: Mutex<EstadoCanal>,
+    cambio: Condvar,
+}
+
+impl fmt::Debug for CanalZor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CanalZor")
+    }
+}
+
+impl CanalZor {
+    /// Crea un canal con la capacidad dada (1..=1024).
+    ///
+    /// # Errores
+    /// `(categoría, mensaje)` si la capacidad está fuera de rango.
+    #[allow(clippy::missing_errors_doc)]
+    pub fn nuevo(capacidad: i64) -> Result<Self, (&'static str, String)> {
+        if !(1..=i64::try_from(LIMITE_CAPACIDAD_CANAL).unwrap_or(1024)).contains(&capacidad) {
+            return Err((
+                "limite",
+                format!(
+                    "«crear_canal» admite una capacidad entre 1 y {LIMITE_CAPACIDAD_CANAL} mensajes"
+                ),
+            ));
+        }
+        Ok(Self {
+            estado: Mutex::new(EstadoCanal {
+                cola: VecDeque::new(),
+                capacidad: usize::try_from(capacidad).unwrap_or(1),
+                cerrado: false,
+                tipo_elemento: None,
+            }),
+            cambio: Condvar::new(),
+        })
+    }
+
+    fn bloquear(&self) -> std::sync::MutexGuard<'_, EstadoCanal> {
+        self.estado
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Envía un valor movido, esperando si el canal está lleno.
+    ///
+    /// # Errores
+    /// `canal` si está cerrado, `tipos` si el valor no es del tipo
+    /// fijado por el primer envío o es un canal/error, `limite` si
+    /// el mensaje es demasiado grande.
+    #[allow(clippy::missing_errors_doc)]
+    pub fn enviar(&self, valor: ZorVal) -> Result<(), (&'static str, String)> {
+        let Some(tipo) = valor.tipo() else {
+            return Err((
+                "tipos",
+                "el valor de error no puede enviarse por un canal".to_string(),
+            ));
+        };
+        if tipo == Tipo::Canal {
+            return Err((
+                "tipos",
+                "un canal no puede enviarse por otro canal".to_string(),
+            ));
+        }
+        if valor.tamano_aproximado() > LIMITE_BYTES_MENSAJE_CANAL {
+            return Err((
+                "limite",
+                "el mensaje supera el tamaño máximo de un canal".to_string(),
+            ));
+        }
+        let mut estado = self.bloquear();
+        loop {
+            if estado.cerrado {
+                return Err(("canal", "no se puede enviar a un canal cerrado".to_string()));
+            }
+            match estado.tipo_elemento {
+                None => estado.tipo_elemento = Some(tipo),
+                Some(esperado) if esperado != tipo => {
+                    return Err((
+                        "tipos",
+                        format!(
+                            "el canal es de {} y se intentó enviar {}",
+                            esperado.nombre(),
+                            tipo.nombre()
+                        ),
+                    ));
+                }
+                Some(_) => {}
+            }
+            if estado.cola.len() < estado.capacidad {
+                estado.cola.push_back(valor);
+                self.cambio.notify_all();
+                return Ok(());
+            }
+            estado = self
+                .cambio
+                .wait(estado)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    /// Recibe el mensaje más antiguo, esperando si está vacío y
+    /// abierto. Tras cerrar, drena lo que quede.
+    ///
+    /// # Errores
+    /// `canal` si está cerrado y vacío.
+    #[allow(clippy::missing_errors_doc)]
+    pub fn recibir(&self) -> Result<ZorVal, (&'static str, String)> {
+        let mut estado = self.bloquear();
+        loop {
+            if let Some(valor) = estado.cola.pop_front() {
+                self.cambio.notify_all();
+                return Ok(valor);
+            }
+            if estado.cerrado {
+                return Err((
+                    "canal",
+                    "no se puede recibir de un canal cerrado y vacío".to_string(),
+                ));
+            }
+            estado = self
+                .cambio
+                .wait(estado)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    /// Cierra el canal (idempotente) y despierta a los bloqueados.
+    pub fn cerrar(&self) {
+        let mut estado = self.bloquear();
+        estado.cerrado = true;
+        self.cambio.notify_all();
+    }
+}
+
+impl PartialEq for ZorVal {
+    fn eq(&self, otro: &Self) -> bool {
+        match (self, otro) {
+            (Self::Entero(a), Self::Entero(b)) => a == b,
+            (Self::Decimal(a), Self::Decimal(b)) => a == b,
+            (Self::Texto(a), Self::Texto(b)) => a == b,
+            (Self::Booleano(a), Self::Booleano(b)) => a == b,
+            (Self::Lista(a), Self::Lista(b)) => a == b,
+            (Self::Mapa(a), Self::Mapa(b)) => a == b,
+            (Self::Nulo, Self::Nulo) => true,
+            (
+                Self::Error {
+                    categoria: ca,
+                    mensaje: ma,
+                },
+                Self::Error {
+                    categoria: cb,
+                    mensaje: mb,
+                },
+            ) => ca == cb && ma == mb,
+            // Dos manejadores son iguales solo si son el mismo canal.
+            (Self::Canal(a), Self::Canal(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
 }
 
 impl ZorVal {
@@ -68,6 +254,7 @@ impl ZorVal {
             Self::Lista(_) => Some(Tipo::Lista),
             Self::Mapa(_) => Some(Tipo::Mapa),
             Self::Nulo => Some(Tipo::Nulo),
+            Self::Canal(_) => Some(Tipo::Canal),
             Self::Error { .. } => None,
         }
     }
@@ -87,7 +274,7 @@ impl ZorVal {
     pub const fn es_copia(&self) -> bool {
         matches!(
             self,
-            Self::Entero(_) | Self::Decimal(_) | Self::Booleano(_) | Self::Nulo
+            Self::Entero(_) | Self::Decimal(_) | Self::Booleano(_) | Self::Nulo | Self::Canal(_)
         )
     }
 
@@ -99,6 +286,33 @@ impl ZorVal {
     #[must_use]
     pub fn clonar(&self) -> Self {
         self.clone()
+    }
+
+    /// Tamaño aproximado en bytes, para límites de mensaje.
+    #[must_use]
+    pub fn tamano_aproximado(&self) -> usize {
+        let mut total = 0_usize;
+        let mut pila: Vec<&Self> = vec![self];
+        while let Some(valor) = pila.pop() {
+            total = total.saturating_add(16);
+            match valor {
+                Self::Texto(texto) => total = total.saturating_add(texto.len()),
+                Self::Lista(elementos) => pila.extend(elementos.iter()),
+                Self::Mapa(pares) => {
+                    for (clave, valor_par) in pares {
+                        if let ClaveMapa::Texto(texto) = clave {
+                            total = total.saturating_add(texto.len());
+                        }
+                        pila.push(valor_par);
+                    }
+                }
+                _ => {}
+            }
+            if total > LIMITE_BYTES_MENSAJE_CANAL {
+                return total;
+            }
+        }
+        total
     }
 
     /// Profundidad de anidamiento: 0 para escalares, 1 + la mayor de
@@ -175,6 +389,7 @@ impl ZorVal {
             Self::Error { categoria, mensaje } => {
                 format!("error[{categoria}]: {mensaje}")
             }
+            Self::Canal(_) => "canal".to_string(),
         }
     }
 }

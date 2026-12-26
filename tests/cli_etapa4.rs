@@ -1,6 +1,6 @@
 //! Pruebas end-to-end de la Etapa 4: backend y CLI.
 //!
-//! Compila los 9 ejemplos con `zorc compilar` (generación de Rust
+//! Compila los ejemplos con `zorc compilar` (generación de Rust
 //! seguro + `rustc`) en directorios temporales y ejecuta los
 //! binarios comprobando la misma salida que verificó el runtime de
 //! la Etapa 3. También cubre `nuevo`, `ejecutar`, los casos
@@ -76,9 +76,9 @@ fn compilar_ejemplo(directorio: &Path, ejemplo: &str) -> PathBuf {
 }
 
 #[test]
-fn los_nueve_ejemplos_compilan_y_producen_la_salida_esperada() {
+fn los_ejemplos_compilan_y_producen_la_salida_esperada() {
     let directorio = directorio_temporal("ejemplos");
-    let casos: [(&str, &str, &str); 8] = [
+    let casos: [(&str, &str, &str); 9] = [
         ("hola_mundo.zor", "", "Hola, mundo desde Zor\n"),
         ("variables_tipos.zor", "", "Ana\n31\n1.68\nverdadero\n"),
         (
@@ -95,6 +95,7 @@ fn los_nueve_ejemplos_compilan_y_producen_la_salida_esperada() {
             "¿Cómo te llamas? Hola, Jefe\n",
         ),
         ("errores.zor", "", ""),
+        ("canales.zor", "", "Hola\ndesde un canal\nFin\n"),
     ];
     for (ejemplo, entrada, esperado) in casos {
         let ejecutable = compilar_ejemplo(&directorio, ejemplo);

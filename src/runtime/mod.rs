@@ -445,6 +445,9 @@ pub fn ejecutar_programa_con_manifiesto(
                 tareas.insert(tarea.nombre.clone(), Arc::new(tarea.clone()));
             }
             Elemento::Instruccion(instruccion) => principales.push(instruccion.clone()),
+            // Inalcanzable tras el análisis semántico, que rechaza
+            // `usar` sin resolver contra el proyecto.
+            Elemento::Usar { .. } => {}
         }
     }
     let contexto = Arc::new(Contexto {
@@ -1548,6 +1551,99 @@ impl Interprete {
                 };
                 Ok(Transito::Propio(ZorVal::Booleano(contiene)))
             }
+            "crear_canal" => {
+                let [argumento] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«crear_canal» recibe exactamente un argumento (la capacidad)",
+                    )
+                    .en(posicion));
+                };
+                let valor = self
+                    .expresion(argumento, entorno, Modo::Lectura)?
+                    .leer(argumento.posicion)?;
+                let ZorVal::Entero(capacidad) = valor else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!(
+                            "«crear_canal» exige Entero y esto es {}",
+                            valor.nombre_tipo()
+                        ),
+                    )
+                    .en(posicion));
+                };
+                let canal = value::CanalZor::nuevo(capacidad).map_err(|(categoria, mensaje)| {
+                    ErrorEjecucion::nuevo(categoria, mensaje).en(posicion)
+                })?;
+                Ok(Transito::Propio(ZorVal::Canal(Arc::new(canal))))
+            }
+            "enviar" => {
+                let [canal_arg, valor_arg] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«enviar» recibe exactamente dos argumentos (canal y valor)",
+                    )
+                    .en(posicion));
+                };
+                let canal = self
+                    .expresion(canal_arg, entorno, Modo::Lectura)?
+                    .leer(canal_arg.posicion)?;
+                let ZorVal::Canal(canal) = canal else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«enviar» exige un Canal y esto es {}", canal.nombre_tipo()),
+                    )
+                    .en(posicion));
+                };
+                // El valor se mueve al canal: el origen queda
+                // inutilizable y un préstamo nunca cruza.
+                let transito = self.expresion(valor_arg, entorno, Modo::Movimiento)?;
+                let Transito::Propio(valor) = transito else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "propiedad",
+                        "un préstamo no puede enviarse por un canal",
+                    )
+                    .en(valor_arg.posicion));
+                };
+                comprobar_homogeneidad(&valor, valor_arg.posicion)?;
+                canal.enviar(valor).map_err(|(categoria, mensaje)| {
+                    ErrorEjecucion::nuevo(categoria, mensaje).en(posicion)
+                })?;
+                Ok(Transito::Propio(ZorVal::Nulo))
+            }
+            "recibir" | "cerrar_canal" => {
+                let [argumento] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«{nombre}» recibe exactamente un argumento (el canal)"),
+                    )
+                    .en(posicion));
+                };
+                let canal = self
+                    .expresion(argumento, entorno, Modo::Lectura)?
+                    .leer(argumento.posicion)?;
+                let ZorVal::Canal(canal) = canal else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!(
+                            "«{nombre}» exige un Canal y esto es {}",
+                            canal.nombre_tipo()
+                        ),
+                    )
+                    .en(posicion));
+                };
+                if nombre == "cerrar_canal" {
+                    canal.cerrar();
+                    Ok(Transito::Propio(ZorVal::Nulo))
+                } else {
+                    canal
+                        .recibir()
+                        .map(Transito::Propio)
+                        .map_err(|(categoria, mensaje)| {
+                            ErrorEjecucion::nuevo(categoria, mensaje).en(posicion)
+                        })
+                }
+            }
             "tiempo_actual" => {
                 if !argumentos.is_empty() {
                     return Err(ErrorEjecucion::nuevo(
@@ -1792,9 +1888,21 @@ fn comprobar_homogeneidad(valor: &ZorVal, posicion: Posicion) -> Resultado<()> {
         .en(posicion));
     }
     match valor {
+        // Un canal o un error sueltos caen en el brazo general;
+        // dentro de una colección se rechazan en el recorrido.
         ZorVal::Lista(elementos) => {
             let mut tipo_elemento: Option<Tipo> = None;
             for elemento in elementos {
+                if matches!(elemento, ZorVal::Canal(_) | ZorVal::Error { .. }) {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!(
+                            "un valor de tipo {} no puede guardarse en una lista",
+                            elemento.nombre_tipo()
+                        ),
+                    )
+                    .en(posicion));
+                }
                 comprobar_homogeneidad(elemento, posicion)?;
                 match (tipo_elemento, elemento.tipo()) {
                     (None, tipo) => tipo_elemento = tipo,
@@ -1818,6 +1926,16 @@ fn comprobar_homogeneidad(valor: &ZorVal, posicion: Posicion) -> Resultado<()> {
             let mut clase_clave: Option<bool> = None; // true = Texto
             let mut tipo_valor: Option<Tipo> = None;
             for (clave, valor_par) in pares {
+                if matches!(valor_par, ZorVal::Canal(_) | ZorVal::Error { .. }) {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!(
+                            "un valor de tipo {} no puede guardarse en un mapa",
+                            valor_par.nombre_tipo()
+                        ),
+                    )
+                    .en(posicion));
+                }
                 comprobar_homogeneidad(valor_par, posicion)?;
                 let es_texto = matches!(clave, ClaveMapa::Texto(_));
                 match clase_clave {

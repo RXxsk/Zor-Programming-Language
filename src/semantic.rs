@@ -194,6 +194,15 @@ impl Comprobador {
         for elemento in &programa.elementos {
             match elemento {
                 Elemento::Instruccion(instruccion) => self.instruccion(instruccion),
+                Elemento::Usar { paquete, posicion } => {
+                    self.error(
+                        CategoriaError::Semantica,
+                        format!(
+                            "«usar {paquete}» no está resuelto: la importación de paquetes se resuelve contra el manifiesto y zor.lock del proyecto al ejecutar o compilar con zorc"
+                        ),
+                        *posicion,
+                    );
+                }
                 Elemento::Tarea(tarea) => {
                     self.ambitos.push(HashMap::new());
                     for parametro in &tarea.parametros {
@@ -730,6 +739,13 @@ impl Comprobador {
                             elemento.posicion,
                         );
                     }
+                    if tipo.simple() == Some(Tipo::Canal) {
+                        self.error(
+                            CategoriaError::Semantica,
+                            "un canal no puede guardarse en una lista".to_string(),
+                            elemento.posicion,
+                        );
+                    }
                     match &tipo_elemento {
                         None => tipo_elemento = Some(tipo),
                         Some(previo) => {
@@ -1214,6 +1230,95 @@ impl Comprobador {
                     }
                 }
                 return TipoValor::Simple(Tipo::Booleano);
+            }
+            "crear_canal" => {
+                if argumentos.len() != 1 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«crear_canal» recibe exactamente un argumento (la capacidad)".to_string(),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if !matches!(
+                        tipo,
+                        TipoValor::Simple(Tipo::Entero) | TipoValor::Desconocido
+                    ) {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«crear_canal» exige Entero y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Canal);
+            }
+            "enviar" => {
+                if argumentos.len() != 2 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«enviar» recibe exactamente dos argumentos (canal y valor)".to_string(),
+                        posicion,
+                    );
+                }
+                for (indice, argumento) in argumentos.iter().enumerate() {
+                    let tipo = self.expresion(argumento, None);
+                    if indice == 0
+                        && tipo.simple() != Some(Tipo::Canal)
+                        && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«enviar» exige un Canal y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                    if indice == 1 {
+                        if matches!(tipo, TipoValor::Prestamo { .. }) {
+                            self.error(CategoriaError::Propiedad, "un préstamo no puede enviarse por un canal: envía el valor o un «clonar»".to_string(), argumento.posicion);
+                        }
+                        if matches!(tipo, TipoValor::Error) || tipo.simple() == Some(Tipo::Canal) {
+                            self.error(
+                                CategoriaError::Semantica,
+                                format!(
+                                    "un valor de tipo {} no puede enviarse por un canal",
+                                    tipo.nombre()
+                                ),
+                                argumento.posicion,
+                            );
+                        }
+                    }
+                }
+                return TipoValor::Simple(Tipo::Nulo);
+            }
+            "recibir" | "cerrar_canal" => {
+                if argumentos.len() != 1 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        format!("«{nombre}» recibe exactamente un argumento (el canal)"),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if tipo.simple() != Some(Tipo::Canal) && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«{nombre}» exige un Canal y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                // El tipo de elemento lo fija el primer envío y se
+                // comprueba en ejecución (§6.2): aquí es desconocido y
+                // una anotación se verifica al recibir.
+                return if nombre == "recibir" {
+                    TipoValor::Desconocido
+                } else {
+                    TipoValor::Simple(Tipo::Nulo)
+                };
             }
             "tiempo_actual" => {
                 if !argumentos.is_empty() {

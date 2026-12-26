@@ -1,0 +1,3 @@
+# Paquete local: solo exporta tareas
+tarea saludar(nombre: Texto) -> Texto
+    devolver "Hola, " + nombre + " desde el paquete saludo"

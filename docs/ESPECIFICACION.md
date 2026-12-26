@@ -153,6 +153,7 @@ separadas por un espacio:
 | `intentar` / `si falla` | Manejo protegido de errores |
 | `en paralelo` / `hilo` | Ejecución concurrente |
 | `prestar` | Crear un préstamo (sección 8) |
+| `usar` | Importar las tareas de un paquete local (sección 11.3) |
 | `clonar` | Copia profunda explícita (sección 8) |
 | `verdadero` / `falso` / `nulo` | Literales |
 | `es` / `no es` | Igualdad y desigualdad |
@@ -175,7 +176,9 @@ disminución de indentación.
 
 ```ebnf
 programa        ::= { linea }
-linea           ::= instruccion | definicion_tarea | linea_vacia | comentario
+linea           ::= instruccion | definicion_tarea | importacion
+                  | linea_vacia | comentario
+importacion     ::= "usar" IDENTIFICADOR   (* solo nivel superior *)
 
 instruccion     ::= definicion | asignacion | mostrar | devolver
                   | condicional | bucle_mientras | bucle_por_cada
@@ -240,7 +243,7 @@ mapa_literal    ::= "{" [ par_mapa { "," par_mapa } ] "}"
 par_mapa        ::= ( CADENA | ENTERO ) ":" expresion
 
 tipo            ::= "Entero" | "Decimal" | "Texto" | "Booleano"
-                  | "Lista" | "Mapa" | "Nulo"
+                  | "Lista" | "Mapa" | "Nulo" | "Canal"
 literal         ::= ENTERO | DECIMAL | CADENA
                   | "verdadero" | "falso" | "nulo"
 expresion_indice ::= expresion_primaria indice { indice }
@@ -258,6 +261,9 @@ Reglas que la EBNF no expresa y también son normativas:
 - La asignación no es una expresión: `a = b = 1` es un error de
   sintaxis, y no puede usarse dentro de una condición.
 - No hay coma final en listas, mapas, parámetros ni argumentos.
+- `usar <paquete>` solo puede aparecer en el nivel superior y se
+  resuelve contra el proyecto (sección 11.3) antes del análisis
+  completo; sin proyecto es un error semántico.
 
 ## 5. Operadores: precedencia y asociatividad
 
@@ -325,6 +331,7 @@ De mayor a menor precedencia:
 | `Texto` | Cadena UTF-8 inmutable en su contenido | Movimiento |
 | `Lista` | Colección ordenada y homogénea de valores | Movimiento |
 | `Mapa` | Colección de pares clave-valor | Movimiento |
+| `Canal` | Canal de concurrencia acotado (sección 10) | Copia (manejador) |
 
 La categoría (copia o movimiento) se define en la sección 8. La
 representación interna prevista es `ZorVal`
@@ -549,10 +556,33 @@ si falla error
     ámbito envolvente.
 - Ningún dato mutable puede ser accesible desde dos hilos a la vez. No
   hay memoria compartida mutable, ni bloqueos, ni variables atómicas en
-  el lenguaje de esta versión; la comunicación entre hilos, cuando la
-  biblioteca la ofrezca (Etapa 6), será por canales con transferencia
-  de propiedad. Estas reglas hacen los data races imposibles en código
-  seguro: violarlas es un error de propiedad en compilación.
+  el lenguaje de esta versión; la comunicación entre hilos es por
+  canales con transferencia de propiedad (abajo). Estas reglas hacen
+  los data races imposibles en código seguro: violarlas es un error de
+  propiedad en compilación.
+- **Canales (cierre de parciales de la Etapa 6):**
+  `crear_canal(capacidad) -> Canal` crea un canal FIFO acotado y
+  homogéneo, con capacidad entre 1 y 1024 mensajes (fuera de rango,
+  error `limite`). El manejador `Canal` es tipo copia: copiarlo o
+  capturarlo en varios `hilo` comparte el mismo canal, sincronizado
+  internamente, sin dar alias mutable a ningún valor. `enviar(canal,
+  valor)` **mueve** el valor al canal (el origen queda inutilizable;
+  un préstamo nunca puede enviarse, error de propiedad) y espera si
+  el canal está lleno (contrapresión). `recibir(canal)` espera si
+  está vacío y abierto y devuelve el mensaje más antiguo, ya como
+  valor propio del receptor. El primer envío fija el tipo de
+  elemento; enviar otro tipo es error `tipos`, y el tipo recibido se
+  comprueba contra la anotación en ejecución (6.2). Ni un canal ni el
+  valor de error pueden enviarse ni guardarse en colecciones. Un
+  mensaje admite hasta 1 000 000 de bytes aproximados (error
+  `limite`). `cerrar_canal(canal)` es idempotente y despierta a los
+  bloqueados: enviar a un canal cerrado es error `canal` capturable;
+  recibir drena lo que quede y, cerrado y vacío, es error `canal`.
+  No hay selección entre canales ni timeout de canal en esta versión:
+  un programa que espera un mensaje que nunca llega se bloquea hasta
+  el límite de tiempo del supervisor en modo aislado. Los canales son
+  internos al programa y no requieren capacidad; en modo aislado
+  viven dentro del proceso hijo y no dan ninguna capacidad nueva.
 - Si un `hilo` termina con un error tipado no capturado dentro de él,
   los demás hilos se dejan terminar y el error se propaga al salir del
   `en paralelo`, como si hubiera ocurrido en ese punto; si varios
@@ -666,8 +696,22 @@ Reglas:
   de cada dependencia; `ejecutar` y `compilar` exigen un `zor.lock`
   íntegro si hay dependencias declaradas, y un hash distinto es error
   sin ejecutar nada. El hash es integridad local, no una firma. Las
-  tareas de un paquete todavía no son importables desde el programa:
-  el gestor bloquea, verifica e inventaría (SBOM), no enlaza código.
+  tareas de un paquete son importables con `usar <paquete>` en el
+  nivel superior del programa (cierre de parciales de la Etapa 6): el
+  punto de entrada es `principal.zor` en la raíz del paquete y solo
+  puede contener definiciones de tareas y otros `usar` transitivos
+  (declarados en el `manifiesto.zor` del paquete y bloqueados en su
+  `zor.lock`). La resolución es determinista (dependencias antes que
+  dependientes, cada paquete una vez, máximo 64 paquetes y 16 niveles)
+  y un ciclo, un paquete no declarado o instrucciones sueltas en un
+  paquete son errores sin ejecutar nada. Las tareas importadas se
+  llaman sin cualificar; una colisión de nombres con el programa o
+  entre paquetes es error semántico. Se analizan contra el manifiesto
+  principal y las concesiones del usuario: el manifiesto de un paquete
+  solo declara sus dependencias y nunca concede capacidades, así que
+  un paquete no puede ampliar privilegios. En modo aislado la
+  importación se resuelve antes de lanzar el hijo, que recibe la
+  fuente ya fusionada y nunca lee paquetes del disco.
 
 ## 12. Límites de confianza y módulos aislados
 
@@ -744,6 +788,10 @@ usan:
 | `leer_archivo` | `leer_archivo(Texto) -> Texto` | Etapa 6. Requiere `archivos.leer en "<raíz>"` declarada y concedida |
 | `escribir_archivo` | `escribir_archivo(Texto, Texto) -> Nulo` | Etapa 6. Requiere `archivos.escribir en "<raíz>"` declarada y concedida |
 | `http_obtener` | `http_obtener(Texto) -> Texto` | Etapa 6. Requiere `red.conectar a "<destino>"` declarada y concedida; solo `http://` |
+| `crear_canal` | `crear_canal(Entero) -> Canal` | Sin capacidad. Capacidad 1–1024 mensajes; fuera de rango error `limite` (§10) |
+| `enviar` | `enviar(Canal, valor) -> Nulo` | Sin capacidad. Mueve el valor; espera si el canal está lleno; cerrado error `canal` |
+| `recibir` | `recibir(Canal) -> valor` | Sin capacidad. Espera si está vacío y abierto; cerrado y vacío error `canal` |
+| `cerrar_canal` | `cerrar_canal(Canal) -> Nulo` | Sin capacidad. Idempotente; despierta a los bloqueados |
 
 Toda API de sistema requiere su capacidad, valida entradas, impone
 límites y devuelve errores tipados.
@@ -767,9 +815,11 @@ etapa no incluye TLS de una biblioteca revisada y no lo implementa a
 mano. No hay criptografía de alto nivel en la biblioteca en esta
 etapa, por la misma razón.
 
-**Concurrencia.** `en paralelo`/`hilo` (§10) y `esperar` cubren la
-biblioteca de concurrencia de esta etapa; los canales con transferencia
-de propiedad siguen previstos pero no implementados.
+**Concurrencia.** `en paralelo`/`hilo` (§10), `esperar` y los canales
+acotados con transferencia de propiedad (`crear_canal`, `enviar`,
+`recibir`, `cerrar_canal`) cubren la biblioteca de concurrencia; la
+semántica completa de canales está en la sección 10 y la de
+importación de paquetes en la 11.3.
 
 ## 14. Decisiones de esta especificación
 

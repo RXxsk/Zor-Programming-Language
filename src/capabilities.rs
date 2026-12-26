@@ -487,6 +487,10 @@ pub fn comprobar_capacidades(
             Elemento::Instruccion(instruccion) => {
                 instruccion_capacidades(instruccion, manifiesto, &mut errores);
             }
+            // Sin resolver lo rechaza el análisis semántico; resuelto,
+            // las tareas del paquete se comprueban contra este mismo
+            // manifiesto: un paquete nunca amplía privilegios.
+            Elemento::Usar { .. } => {}
         }
     }
     if errores.is_empty() {

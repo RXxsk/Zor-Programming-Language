@@ -3,6 +3,31 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.8.0 (cierre de parciales de la Etapa 6)
+
+### Añadido
+
+- Canales de concurrencia acotados y homogéneos sin capacidad:
+  `crear_canal` (1–1024 mensajes), `enviar` (mueve el valor, espera
+  si está lleno), `recibir` (espera si está vacío y abierto) y
+  `cerrar_canal` (idempotente, drena y despierta bloqueados; errores
+  tipados `canal`/`tipos`/`limite`). Nuevo tipo anotable `Canal`
+  (manejador copia); un préstamo nunca cruza un canal. Paridad en
+  runtime, modo aislado y ejecutable generado.
+- Importación de tareas de paquetes locales con `usar <paquete>`:
+  punto de entrada `principal.zor` (solo tareas y `usar`
+  transitivos), resolución determinista con detección de ciclos y
+  límites, tras verificar el `zor.lock` íntegro. Un paquete nunca
+  amplía capacidades: sus tareas se analizan contra el manifiesto
+  principal y las concesiones del usuario.
+- Ejemplos `ejemplos/canales.zor` y
+  `ejemplos/proyecto_importacion/`; pruebas en
+  `tests/canales_importacion.rs`.
+- El plan marca «Tiempo, colecciones y concurrencia» de la Etapa 6.
+  Siguen sin marcar TLS, criptografía, firmas y el sandbox del SO.
+- `zorc` sube a 0.8.0; la especificación sigue en 3.0.0 (`usar` pasa
+  a ser palabra clave reservada).
+
 ## [Sin publicar] — 0.7.0 (Etapa 7, calidad y auditoría)
 
 ### Añadido

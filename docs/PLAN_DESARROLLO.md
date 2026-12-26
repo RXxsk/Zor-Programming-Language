@@ -61,13 +61,15 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
   timeout, límites y destinos declarados; sin TLS —`https://` se
   rechaza de forma cerrada— hasta introducir una biblioteca revisada.
   Véase docs/ETAPA_6.md.)
-- [ ] Tiempo, colecciones y concurrencia. (Parcial: `esperar`,
-  `agregar` y `contiene` añadidos sobre `en paralelo`/`hilo`; los
-  canales con transferencia de propiedad siguen sin implementar.)
+- [x] Tiempo, colecciones y concurrencia. (`esperar`, `agregar` y
+  `contiene`, y canales acotados con transferencia de propiedad
+  `crear_canal`/`enviar`/`recibir`/`cerrar_canal` en el cierre de
+  parciales de la Etapa 6, `zorc` 0.8.0; véase docs/ETAPA_6.md.)
 - [ ] Criptografía de alto nivel mediante bibliotecas revisadas.
   (Sin implementar: cero dependencias externas en esta etapa; no se
   implementan primitivas a mano como seguridad.)
-- [x] Gestor de paquetes, lockfile, hashes y procedencia.
+- [x] Gestor de paquetes, lockfile, hashes y procedencia. (La
+  importación de tareas con `usar <paquete>` se cerró en 0.8.0.)
 - [ ] Firmas de paquetes/actualizaciones y SBOM. (Parcial: SBOM
   CycloneDX de `zorc` y del proyecto implementado; firmas no, sin
   biblioteca revisada. Un hash no es una firma.)

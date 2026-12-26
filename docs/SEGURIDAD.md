@@ -1,6 +1,6 @@
 # Seguridad de Zor
 
-**Estado (Etapa 7, `zorc` 0.7.0):** frontend seguro, runtime con
+**Estado (cierre de parciales Etapa 6, `zorc` 0.8.0):** frontend seguro, runtime con
 capacidades explícitas, backend de Rust seguro, Zor Shield como
 separación de proceso con broker e IPC validado, biblioteca con
 archivos delimitados y HTTP en claro a destinos declarados, gestor

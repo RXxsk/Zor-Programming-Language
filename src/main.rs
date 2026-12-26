@@ -351,6 +351,33 @@ fn verificar_bloqueo_si_aplica(base: &Path, manifiesto: Option<&str>) -> Result<
         .map_err(|mensaje| error(&mensaje))
 }
 
+/// Resuelve `usar <paquete>` contra el proyecto (tras verificar el
+/// bloqueo): devuelve la fuente única con las tareas importadas. Sin
+/// importaciones devuelve la fuente tal cual. El modo aislado recibe
+/// la fuente ya resuelta: el hijo nunca lee paquetes del disco.
+fn resolver_importaciones_si_aplica(
+    base: &Path,
+    fuente: &str,
+    manifiesto: Option<&str>,
+) -> Result<String, ExitCode> {
+    let analizado = match manifiesto {
+        Some(texto) => Some(zorc::capabilities::analizar_manifiesto(texto).map_err(
+            |diagnosticos| {
+                for diagnostico in &diagnosticos {
+                    eprintln!(
+                        "manifiesto.zor:{}: [{}] {}",
+                        diagnostico.posicion, diagnostico.categoria, diagnostico.mensaje
+                    );
+                }
+                ExitCode::from(1)
+            },
+        )?),
+        None => None,
+    };
+    zorc::paquetes::resolver_importaciones(base, fuente, analizado.as_ref())
+        .map_err(|mensaje| error(&mensaje))
+}
+
 fn comando_ejecutar(argumentos: &[String]) -> ExitCode {
     let opciones = match analizar_opciones(argumentos, false) {
         Ok(opciones) => opciones,
@@ -364,6 +391,10 @@ fn comando_ejecutar(argumentos: &[String]) -> ExitCode {
     if let Err(codigo) = verificar_bloqueo_si_aplica(&base, manifiesto.as_deref()) {
         return codigo;
     }
+    let fuente = match resolver_importaciones_si_aplica(&base, &fuente, manifiesto.as_deref()) {
+        Ok(fuente) => fuente,
+        Err(codigo) => return codigo,
+    };
     if opciones.aislado || opciones.exigir_aislamiento_fuerte || opciones.limite_tiempo_ms.is_some()
     {
         return comando_ejecutar_aislado(
@@ -592,6 +623,10 @@ fn comando_compilar(argumentos: &[String]) -> ExitCode {
     if let Err(codigo) = verificar_bloqueo_si_aplica(&base, manifiesto.as_deref()) {
         return codigo;
     }
+    let fuente = match resolver_importaciones_si_aplica(&base, &fuente, manifiesto.as_deref()) {
+        Ok(fuente) => fuente,
+        Err(codigo) => return codigo,
+    };
     // Análisis primero: si el frontend rechaza el programa no se
     // genera Rust ni ejecutable.
     let opciones_generacion =

@@ -1,6 +1,6 @@
 //! Pruebas de integración del runtime (Etapa 3).
 //!
-//! Oráculo de conformidad en ejecución: los 9 ejemplos de `ejemplos/`
+//! Oráculo de conformidad en ejecución: los ejemplos de `ejemplos/`
 //! se ejecutan con entrada/salida inyectada y deben producir la
 //! salida esperada según la especificación; los 14 casos negativos
 //! deben seguir fallando en el frontend antes de ejecutar nada.
@@ -48,7 +48,7 @@ fn correr_ejemplo(nombre: &str, entrada: Vec<String>) -> String {
 }
 
 #[test]
-fn los_nueve_ejemplos_producen_la_salida_esperada() {
+fn los_ejemplos_producen_la_salida_esperada() {
     assert_eq!(
         correr_ejemplo("hola_mundo.zor", Vec::new()),
         "Hola, mundo desde Zor\n"
@@ -70,6 +70,10 @@ fn los_nueve_ejemplos_producen_la_salida_esperada() {
         "manzana\n2\nAna\n0\n1\n2\n"
     );
     assert_eq!(correr_ejemplo("prestamos.zor", Vec::new()), "Hola!\nHola\n");
+    assert_eq!(
+        correr_ejemplo("canales.zor", Vec::new()),
+        "Hola\ndesde un canal\nFin\n"
+    );
     assert_eq!(
         correr_ejemplo("entrada_salida.zor", vec!["Jefe".to_string()]),
         "¿Cómo te llamas? Hola, Jefe\n"

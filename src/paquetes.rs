@@ -1085,6 +1085,273 @@ impl Sha256 {
     }
 }
 
+/// Límite de paquetes importados (directos y transitivos) por programa.
+pub const LIMITE_PAQUETES_IMPORTADOS: usize = 64;
+/// Límite de profundidad de importaciones transitivas.
+pub const LIMITE_PROFUNDIDAD_IMPORTACION: usize = 16;
+/// Tamaño máximo del `principal.zor` de un paquete importado.
+const LIMITE_BYTES_PRINCIPAL_PAQUETE: u64 = 1_000_000;
+
+/// Resuelve las importaciones `usar <paquete>` de un programa contra
+/// las dependencias locales declaradas en el manifiesto principal y
+/// devuelve una única fuente con las tareas importadas delante del
+/// programa principal, lista para el frontend completo.
+///
+/// El punto de entrada de un paquete es `principal.zor` en su raíz y
+/// solo puede contener definiciones de tareas y otros `usar`
+/// (transitivos, declarados en el `manifiesto.zor` del propio paquete
+/// y bloqueados en su `zor.lock`). La resolución es determinista:
+/// dependencias antes que dependientes, en orden de aparición, y
+/// cada paquete se carga una sola vez. Un ciclo, un paquete no
+/// declarado, instrucciones sueltas en un paquete o superar los
+/// límites es un error claro y no se ejecuta nada.
+///
+/// Seguridad: el llamante debe haber verificado antes el `zor.lock`
+/// principal ([`verificar_bloqueo`]); el hash cubre todo el contenido
+/// del paquete, incluidos subpaquetes anidados. Las tareas
+/// importadas se analizan después contra el manifiesto principal y
+/// las concesiones del usuario: el manifiesto de un paquete solo
+/// declara sus dependencias, nunca concede capacidades, así que un
+/// paquete no puede ampliar privilegios.
+///
+/// # Errores
+///
+/// Mensaje en español si falta el manifiesto, el paquete no está
+/// declarado, hay un ciclo, falta `principal.zor`, el paquete tiene
+/// instrucciones de nivel superior o se superan los límites.
+#[allow(clippy::missing_errors_doc)]
+pub fn resolver_importaciones(
+    base: &Path,
+    fuente: &str,
+    manifiesto: Option<&Manifiesto>,
+) -> Result<String, String> {
+    let programa = crate::parser::analizar_sintaxis(fuente).map_err(|diagnosticos| {
+        diagnosticos
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ")
+    })?;
+    let importaciones: Vec<String> = programa
+        .elementos
+        .iter()
+        .filter_map(|elemento| match elemento {
+            crate::ast::Elemento::Usar { paquete, .. } => Some(paquete.clone()),
+            _ => None,
+        })
+        .collect();
+    if importaciones.is_empty() {
+        return Ok(fuente.to_string());
+    }
+    let Some(manifiesto) = manifiesto else {
+        return Err(format!(
+            "«usar {}» requiere un manifiesto.zor que declare la dependencia local y un zor.lock íntegro",
+            importaciones[0]
+        ));
+    };
+    let mut cargados: Vec<String> = Vec::new();
+    let mut fuentes_paquetes: Vec<String> = Vec::new();
+    for nombre in &importaciones {
+        cargar_paquete(
+            base,
+            manifiesto,
+            nombre,
+            &mut Vec::new(),
+            &mut cargados,
+            &mut fuentes_paquetes,
+        )?;
+    }
+    let mut salida = String::new();
+    for fuente_paquete in &fuentes_paquetes {
+        salida.push_str(fuente_paquete);
+        if !salida.ends_with('\n') {
+            salida.push('\n');
+        }
+    }
+    salida.push_str(&sin_lineas_usar(fuente, &programa));
+    Ok(salida)
+}
+
+/// Quita las líneas `usar ...` de una fuente ya parseada, conservando
+/// el resto tal cual (las posiciones posteriores se desplazan, lo que
+/// se documenta como limitación de diagnóstico).
+fn sin_lineas_usar(fuente: &str, programa: &crate::ast::Programa) -> String {
+    let lineas_usar: std::collections::HashSet<usize> = programa
+        .elementos
+        .iter()
+        .filter_map(|elemento| match elemento {
+            crate::ast::Elemento::Usar { posicion, .. } => Some(posicion.linea),
+            _ => None,
+        })
+        .collect();
+    let mut salida = String::new();
+    for (indice, linea) in fuente.lines().enumerate() {
+        if !lineas_usar.contains(&(indice + 1)) {
+            salida.push_str(linea);
+            salida.push('\n');
+        }
+    }
+    salida
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn cargar_paquete(
+    base: &Path,
+    manifiesto: &Manifiesto,
+    nombre: &str,
+    pila: &mut Vec<String>,
+    cargados: &mut Vec<String>,
+    fuentes: &mut Vec<String>,
+) -> Result<(), String> {
+    if pila.iter().any(|en_pila| en_pila == nombre) {
+        let mut ciclo = pila.clone();
+        ciclo.push(nombre.to_string());
+        return Err(format!(
+            "ciclo de dependencias entre paquetes: {}",
+            ciclo.join(" -> ")
+        ));
+    }
+    if cargados.iter().any(|cargado| cargado == nombre) {
+        return Ok(());
+    }
+    if pila.len() >= LIMITE_PROFUNDIDAD_IMPORTACION {
+        return Err(format!(
+            "importaciones demasiado profundas: el límite es {LIMITE_PROFUNDIDAD_IMPORTACION} niveles"
+        ));
+    }
+    if cargados.len() >= LIMITE_PAQUETES_IMPORTADOS {
+        return Err(format!(
+            "demasiados paquetes importados: el límite es {LIMITE_PAQUETES_IMPORTADOS}"
+        ));
+    }
+    let Some(dependencia) = manifiesto
+        .dependencias
+        .iter()
+        .find(|dependencia| dependencia.nombre == nombre)
+    else {
+        return Err(format!(
+            "«usar {nombre}»: el paquete no está declarado como dependencia local en el manifiesto"
+        ));
+    };
+    validar_ruta_relativa(&dependencia.ruta)
+        .map_err(|motivo| format!("la dependencia «{nombre}»: {motivo}"))?;
+    let directorio = base.join(&dependencia.ruta);
+    let metadatos = std::fs::symlink_metadata(&directorio).map_err(|error| {
+        format!(
+            "la dependencia «{nombre}»: no se puede leer «{}» ({error})",
+            dependencia.ruta
+        )
+    })?;
+    if metadatos.file_type().is_symlink() || !metadatos.is_dir() {
+        return Err(format!(
+            "la dependencia «{nombre}»: «{}» no es un directorio de paquete válido",
+            dependencia.ruta
+        ));
+    }
+    let ruta_principal = directorio.join("principal.zor");
+    let metadatos_principal = std::fs::symlink_metadata(&ruta_principal).map_err(|_| {
+        format!(
+            "la dependencia «{nombre}» no tiene principal.zor en su raíz: es el punto de entrada importable"
+        )
+    })?;
+    if metadatos_principal.file_type().is_symlink() || !metadatos_principal.is_file() {
+        return Err(format!(
+            "la dependencia «{nombre}»: principal.zor no es un archivo válido"
+        ));
+    }
+    let fuente = leer_limitado(&ruta_principal, LIMITE_BYTES_PRINCIPAL_PAQUETE)
+        .map_err(|motivo| format!("la dependencia «{nombre}»: {motivo}"))?;
+    let programa = crate::parser::analizar_sintaxis(&fuente).map_err(|diagnosticos| {
+        format!(
+            "la dependencia «{nombre}» (principal.zor): {}",
+            diagnosticos
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ")
+        )
+    })?;
+    let mut transitivas: Vec<String> = Vec::new();
+    for elemento in &programa.elementos {
+        match elemento {
+            crate::ast::Elemento::Usar { paquete, .. } => transitivas.push(paquete.clone()),
+            crate::ast::Elemento::Tarea(_) => {}
+            crate::ast::Elemento::Instruccion(instruccion) => {
+                return Err(format!(
+                    "la dependencia «{nombre}» tiene una instrucción de nivel superior en principal.zor (línea {}): un paquete solo exporta tareas",
+                    instruccion.posicion.linea
+                ));
+            }
+        }
+    }
+    if !transitivas.is_empty() {
+        // Las transitivas se declaran en el manifiesto del paquete y
+        // se bloquean en su zor.lock; ese manifiesto no concede
+        // capacidades a nadie.
+        let ruta_manifiesto = directorio.join("manifiesto.zor");
+        let texto_manifiesto = leer_limitado(&ruta_manifiesto, LIMITE_BYTES_PRINCIPAL_PAQUETE)
+            .map_err(|_| {
+                format!(
+                    "la dependencia «{nombre}» importa paquetes pero no tiene manifiesto.zor que los declare"
+                )
+            })?;
+        let manifiesto_paquete = crate::capabilities::analizar_manifiesto(&texto_manifiesto)
+            .map_err(|diagnosticos| {
+                format!(
+                    "la dependencia «{nombre}» (manifiesto.zor): {}",
+                    diagnosticos
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                )
+            })?;
+        if !manifiesto_paquete.dependencias.is_empty() {
+            let bloqueo = leer_limitado(&directorio.join("zor.lock"), LIMITE_BYTES_PRINCIPAL_PAQUETE)
+                .map_err(|_| {
+                    format!(
+                        "la dependencia «{nombre}» declara dependencias y falta su zor.lock: no se importa sin bloqueo íntegro"
+                    )
+                })?;
+            verificar_bloqueo(&directorio, &manifiesto_paquete, &bloqueo)
+                .map_err(|motivo| format!("la dependencia «{nombre}»: {motivo}"))?;
+        }
+        pila.push(nombre.to_string());
+        for transitiva in &transitivas {
+            cargar_paquete(
+                &directorio,
+                &manifiesto_paquete,
+                transitiva,
+                pila,
+                cargados,
+                fuentes,
+            )?;
+        }
+        pila.pop();
+    }
+    cargados.push(nombre.to_string());
+    fuentes.push(sin_lineas_usar(&fuente, &programa));
+    Ok(())
+}
+
+fn leer_limitado(ruta: &Path, limite: u64) -> Result<String, String> {
+    let archivo = File::open(ruta)
+        .map_err(|error| format!("no se pudo leer {} ({error})", ruta.display()))?;
+    let mut bytes = Vec::new();
+    archivo
+        .take(limite + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("no se pudo leer {} ({error})", ruta.display()))?;
+    if bytes.len() as u64 > limite {
+        return Err(format!(
+            "{} supera el límite de {limite} bytes",
+            ruta.display()
+        ));
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| format!("{} no contiene texto UTF-8 válido", ruta.display()))
+}
+
 #[cfg(test)]
 mod pruebas {
     use std::path::{Path, PathBuf};

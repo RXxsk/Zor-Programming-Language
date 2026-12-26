@@ -253,7 +253,7 @@ impl Generador {
             .iter()
             .filter_map(|elemento| match elemento {
                 Elemento::Instruccion(instruccion) => Some(instruccion.clone()),
-                Elemento::Tarea(_) => None,
+                Elemento::Tarea(_) | Elemento::Usar { .. } => None,
             })
             .collect();
         let mut entorno = Entorno::nuevo();
@@ -851,7 +851,8 @@ impl Generador {
                     "return Err(Error::nuevo(\"tipos\", \"«rango» recibe exactamente dos argumentos\").en({pos}))"
                 ),
             },
-            "leer_archivo" | "http_obtener" | "esperar" => match argumentos {
+            "leer_archivo" | "http_obtener" | "esperar" | "crear_canal" | "recibir"
+            | "cerrar_canal" => match argumentos {
                 [argumento] => {
                     let valor = self.lectura(argumento, entorno);
                     format!("Transito::Propio({nombre}_val(&{valor}, {pos})?)")
@@ -870,6 +871,20 @@ impl Generador {
                 }
                 _ => format!(
                     "return Err(Error::nuevo(\"tipos\", \"«{nombre}» recibe exactamente dos argumentos\").en({pos}))"
+                ),
+            },
+            "enviar" => match argumentos {
+                [canal_arg, valor_arg] => {
+                    let canal = self.lectura(canal_arg, entorno);
+                    // El valor se mueve al canal, como en el runtime.
+                    let valor = self.expresion(valor_arg, entorno, true);
+                    let pos_valor = posicion(valor_arg.posicion);
+                    format!(
+                        "{{ let canal = {canal}; let valor = propio({valor}, {pos_valor}, \"un préstamo no puede enviarse por un canal\")?; Transito::Propio(enviar_val(&canal, valor, {pos})?) }}"
+                    )
+                }
+                _ => format!(
+                    "return Err(Error::nuevo(\"tipos\", \"«enviar» recibe exactamente dos argumentos (canal y valor)\").en({pos}))"
                 ),
             },
             "tiempo_actual" => {
@@ -923,7 +938,8 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::io::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering as OrdenAtomico};
-use std::sync::{Arc, Mutex};
+use std::collections::VecDeque;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const LIMITE_LLAMADAS: usize = 256;
@@ -1025,7 +1041,7 @@ enum Clave {
     Entero(i64),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 enum Val {
     Entero(i64),
     Decimal(f64),
@@ -1035,6 +1051,45 @@ enum Val {
     Mapa(Vec<(Clave, Val)>),
     Nulo,
     Error { categoria: String, mensaje: String },
+    Canal(Arc<Canal>),
+}
+
+struct EstadoCanal {
+    cola: VecDeque<Val>,
+    capacidad: usize,
+    cerrado: bool,
+    tipo_elemento: Option<&'static str>,
+}
+
+struct Canal {
+    estado: Mutex<EstadoCanal>,
+    cambio: Condvar,
+}
+
+impl fmt::Debug for Canal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Canal")
+    }
+}
+
+impl PartialEq for Val {
+    fn eq(&self, otro: &Self) -> bool {
+        match (self, otro) {
+            (Self::Entero(a), Self::Entero(b)) => a == b,
+            (Self::Decimal(a), Self::Decimal(b)) => a == b,
+            (Self::Texto(a), Self::Texto(b)) => a == b,
+            (Self::Booleano(a), Self::Booleano(b)) => a == b,
+            (Self::Lista(a), Self::Lista(b)) => a == b,
+            (Self::Mapa(a), Self::Mapa(b)) => a == b,
+            (Self::Nulo, Self::Nulo) => true,
+            (
+                Self::Error { categoria: ca, mensaje: ma },
+                Self::Error { categoria: cb, mensaje: mb },
+            ) => ca == cb && ma == mb,
+            (Self::Canal(a), Self::Canal(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
 }
 
 impl Val {
@@ -1048,13 +1103,14 @@ impl Val {
             Self::Mapa(_) => "Mapa",
             Self::Nulo => "Nulo",
             Self::Error { .. } => "error",
+            Self::Canal(_) => "Canal",
         }
     }
 
     fn es_copia(&self) -> bool {
         matches!(
             self,
-            Self::Entero(_) | Self::Decimal(_) | Self::Booleano(_) | Self::Nulo
+            Self::Entero(_) | Self::Decimal(_) | Self::Booleano(_) | Self::Nulo | Self::Canal(_)
         )
     }
 
@@ -1100,6 +1156,7 @@ impl Val {
             Self::Error { categoria, mensaje } => {
                 format!("error[{categoria}]: {mensaje}")
             }
+            Self::Canal(_) => "canal".to_string(),
         }
     }
 }
@@ -1325,6 +1382,16 @@ fn comprobar_homogeneidad(valor: &Val, posicion: (usize, usize)) -> Resultado<()
         Val::Lista(elementos) => {
             let mut tipo_elemento: Option<&'static str> = None;
             for elemento in elementos {
+                if matches!(elemento, Val::Canal(_) | Val::Error { .. }) {
+                    return Err(Error::nuevo(
+                        "tipos",
+                        format!(
+                            "un valor de tipo {} no puede guardarse en una lista",
+                            elemento.nombre_tipo()
+                        ),
+                    )
+                    .en(posicion));
+                }
                 comprobar_homogeneidad(elemento, posicion)?;
                 match tipo_elemento {
                     None => tipo_elemento = Some(elemento.nombre_tipo()),
@@ -1347,6 +1414,16 @@ fn comprobar_homogeneidad(valor: &Val, posicion: (usize, usize)) -> Resultado<()
             let mut clase_clave: Option<bool> = None;
             let mut tipo_valor: Option<&'static str> = None;
             for (clave, valor_par) in pares {
+                if matches!(valor_par, Val::Canal(_) | Val::Error { .. }) {
+                    return Err(Error::nuevo(
+                        "tipos",
+                        format!(
+                            "un valor de tipo {} no puede guardarse en un mapa",
+                            valor_par.nombre_tipo()
+                        ),
+                    )
+                    .en(posicion));
+                }
                 comprobar_homogeneidad(valor_par, posicion)?;
                 let es_texto = matches!(clave, Clave::Texto(_));
                 match clase_clave {
@@ -1699,6 +1776,133 @@ fn esperar_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
     std::thread::sleep(std::time::Duration::from_millis(
         u64::try_from(*milisegundos).unwrap_or(0),
     ));
+    Ok(Val::Nulo)
+}
+
+fn tamano_aproximado(valor: &Val) -> usize {
+    let mut total = 0_usize;
+    let mut pila: Vec<&Val> = vec![valor];
+    while let Some(actual) = pila.pop() {
+        total = total.saturating_add(16);
+        match actual {
+            Val::Texto(texto) => total = total.saturating_add(texto.len()),
+            Val::Lista(elementos) => pila.extend(elementos.iter()),
+            Val::Mapa(pares) => {
+                for (clave, valor_par) in pares {
+                    if let Clave::Texto(texto) = clave {
+                        total = total.saturating_add(texto.len());
+                    }
+                    pila.push(valor_par);
+                }
+            }
+            _ => {}
+        }
+        if total > 1_000_000 {
+            return total;
+        }
+    }
+    total
+}
+
+fn crear_canal_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    let Val::Entero(capacidad) = valor else {
+        return Err(Error::nuevo(
+            "tipos",
+            format!("«crear_canal» exige Entero y esto es {}", valor.nombre_tipo()),
+        )
+        .en(posicion));
+    };
+    if !(1..=1024).contains(capacidad) {
+        return Err(Error::nuevo(
+            "limite",
+            "«crear_canal» admite una capacidad entre 1 y 1024 mensajes",
+        )
+        .en(posicion));
+    }
+    Ok(Val::Canal(Arc::new(Canal {
+        estado: Mutex::new(EstadoCanal {
+            cola: VecDeque::new(),
+            capacidad: usize::try_from(*capacidad).unwrap_or(1),
+            cerrado: false,
+            tipo_elemento: None,
+        }),
+        cambio: Condvar::new(),
+    })))
+}
+
+fn canal_de<'a>(valor: &'a Val, nombre: &str, posicion: (usize, usize)) -> Resultado<&'a Arc<Canal>> {
+    match valor {
+        Val::Canal(canal) => Ok(canal),
+        otro => Err(Error::nuevo(
+            "tipos",
+            format!("«{nombre}» exige un Canal y esto es {}", otro.nombre_tipo()),
+        )
+        .en(posicion)),
+    }
+}
+
+fn enviar_val(canal_val: &Val, valor: Val, posicion: (usize, usize)) -> Resultado<Val> {
+    let canal = canal_de(canal_val, "enviar", posicion)?.clone();
+    if matches!(valor, Val::Error { .. }) {
+        return Err(Error::nuevo("tipos", "el valor de error no puede enviarse por un canal").en(posicion));
+    }
+    if matches!(valor, Val::Canal(_)) {
+        return Err(Error::nuevo("tipos", "un canal no puede enviarse por otro canal").en(posicion));
+    }
+    if tamano_aproximado(&valor) > 1_000_000 {
+        return Err(Error::nuevo("limite", "el mensaje supera el tamaño máximo de un canal").en(posicion));
+    }
+    comprobar_homogeneidad(&valor, posicion)?;
+    let tipo = valor.nombre_tipo();
+    let mut estado = canal.estado.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        if estado.cerrado {
+            return Err(Error::nuevo("canal", "no se puede enviar a un canal cerrado").en(posicion));
+        }
+        match estado.tipo_elemento {
+            None => estado.tipo_elemento = Some(tipo),
+            Some(esperado) if esperado != tipo => {
+                return Err(Error::nuevo(
+                    "tipos",
+                    format!("el canal es de {esperado} y se intentó enviar {tipo}"),
+                )
+                .en(posicion));
+            }
+            Some(_) => {}
+        }
+        if estado.cola.len() < estado.capacidad {
+            estado.cola.push_back(valor);
+            canal.cambio.notify_all();
+            return Ok(Val::Nulo);
+        }
+        estado = canal.cambio.wait(estado).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+fn recibir_val(canal_val: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    let canal = canal_de(canal_val, "recibir", posicion)?.clone();
+    let mut estado = canal.estado.lock().unwrap_or_else(|e| e.into_inner());
+    loop {
+        if let Some(valor) = estado.cola.pop_front() {
+            canal.cambio.notify_all();
+            return Ok(valor);
+        }
+        if estado.cerrado {
+            return Err(Error::nuevo(
+                "canal",
+                "no se puede recibir de un canal cerrado y vacío",
+            )
+            .en(posicion));
+        }
+        estado = canal.cambio.wait(estado).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+fn cerrar_canal_val(canal_val: &Val, posicion: (usize, usize)) -> Resultado<Val> {
+    let canal = canal_de(canal_val, "cerrar_canal", posicion)?.clone();
+    let mut estado = canal.estado.lock().unwrap_or_else(|e| e.into_inner());
+    estado.cerrado = true;
+    canal.cambio.notify_all();
     Ok(Val::Nulo)
 }
 

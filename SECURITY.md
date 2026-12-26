@@ -1,6 +1,6 @@
 # Política de seguridad de Zor
 
-Zor está en desarrollo (`zorc` 0.7.0, especificación 3.0.0) y
+Zor está en desarrollo (`zorc` 0.8.0, especificación 3.0.0) y
 **todavía no ha pasado una auditoría externa**: no se recomienda
 para sistemas sensibles. Alcance, resultados internos y
 limitaciones están publicados en [docs/ETAPA_7.md](docs/ETAPA_7.md),

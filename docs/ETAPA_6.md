@@ -65,9 +65,10 @@ ejecución aislada (aclaración en §12.2). Cámara, micrófono y
 
 **Tiempo, colecciones y concurrencia.** `esperar` completa el área
 de tiempo junto a `tiempo_actual`; `agregar`/`contiene` completan
-colecciones junto a `longitud`/`rango`. La concurrencia sigue siendo
-`en paralelo`/`hilo` con unión implícita; los **canales** con
-transferencia de propiedad quedan sin implementar (punto parcial).
+colecciones junto a `longitud`/`rango`. La concurrencia es
+`en paralelo`/`hilo` con unión implícita y, desde el cierre de
+parciales (0.8.0), **canales** acotados con transferencia de
+propiedad (véase la sección de cierre al final).
 
 ## Gestor de paquetes local
 
@@ -87,10 +88,8 @@ transferencia de propiedad quedan sin implementar (punto parcial).
   `ejecutar` (también `--aislado`) y `compilar` exigen un `zor.lock`
   íntegro junto al manifiesto; sin bloqueo o con hash distinto no se
   ejecuta ni se compila nada.
-- Limitación honesta: las tareas de un paquete **todavía no son
-  importables** desde el programa. El gestor declara, bloquea,
-  verifica e inventaría; enlazar código de paquetes es trabajo
-  futuro.
+- Las tareas de un paquete son importables con `usar <paquete>`
+  desde el cierre de parciales (0.8.0, véase el final).
 
 ## SBOM y auditoría de dependencias
 
@@ -136,10 +135,59 @@ transferencia de propiedad quedan sin implementar (punto parcial).
 1. **HTTP con TLS:** solo HTTP en claro; `https://` rechazado.
 2. **Criptografía de alto nivel:** no implementada.
 3. **Firmas:** no implementadas (SBOM sí).
-4. **Canales de concurrencia:** no implementados.
-5. **Importación de tareas de paquetes:** no implementada.
-6. Siguen pendientes de etapas anteriores: adaptadores sandbox del
+4. ~~Canales de concurrencia~~ e ~~importación de tareas de
+   paquetes~~: cerrados en 0.8.0 (sección siguiente).
+5. Siguen pendientes de etapas anteriores: adaptadores sandbox del
    SO de Zor Shield (Etapa 5) y el CI en GitHub (permiso Workflows).
 
 Versiones: `zorc` sube a 0.6.0; la especificación sigue en 3.0.0
 (§11.3, §12.2 y §13 se amplían sin cambios incompatibles).
+
+## Cierre de parciales sin dependencias (0.8.0)
+
+Con autorización de completar Zor en la rama, se cerraron los dos
+parciales de esta etapa que no exigen dependencias externas. La
+especificación sigue en 3.0.0: §3, §4, §6.1, §10, §11.3 y §13 se
+amplían sin cambios incompatibles, salvo que `usar` pasa a ser
+palabra clave reservada.
+
+**Canales.** `crear_canal(capacidad) -> Canal` (1–1024 mensajes),
+`enviar(canal, valor)`, `recibir(canal)` y `cerrar_canal(canal)`,
+sin capacidad asociada. Cola FIFO acotada y homogénea: el primer
+envío fija el tipo de elemento y otro tipo es error `tipos`; el
+valor enviado se **mueve** (el origen queda inutilizable y un
+préstamo nunca cruza, error de propiedad en el frontend); el
+manejador `Canal` es tipo copia y puede capturarse en varios `hilo`
+sin alias mutable. `enviar` espera si está lleno (contrapresión) y
+`recibir` si está vacío y abierto; cerrar es idempotente, despierta
+a los bloqueados, drena lo que quede y convierte enviar/recibir en
+error tipado `canal` capturable. Mensaje máximo aproximado de
+1 000 000 de bytes (`limite`); ni canales ni el valor de error
+pueden enviarse ni guardarse en colecciones. Paridad en runtime,
+modo aislado (los canales viven dentro del hijo y no dan
+capacidades al broker) y ejecutable generado. Sin selección entre
+canales ni timeout: esperar un mensaje que nunca llega bloquea
+hasta el límite del supervisor en modo aislado. El corpus de
+fuzzing no incluye programas de canal ejecutables porque un mutante
+con un `recibir` sin envío bloquearía la campaña; los canales se
+prueban con casos deterministas.
+
+**Importación de tareas.** `usar <paquete>` en el nivel superior
+importa las tareas de `principal.zor` en la raíz del paquete local
+declarado en el manifiesto, tras verificar el `zor.lock` íntegro
+(hash distinto: no se ejecuta ni se compila nada). Un paquete solo
+exporta tareas y otros `usar` transitivos declarados en su propio
+manifiesto y bloqueados en su `zor.lock`; resolución determinista
+con detección de ciclos, máximo 64 paquetes y 16 niveles. Las
+tareas se llaman sin cualificar y una colisión de nombres es error
+semántico. Se analizan contra el manifiesto principal y las
+concesiones del usuario: un paquete nunca amplía privilegios. En
+modo aislado la importación se resuelve antes de lanzar el hijo,
+que recibe la fuente fusionada y nunca lee paquetes del disco.
+Ejemplo completo en `ejemplos/proyecto_importacion/` y de canales
+en `ejemplos/canales.zor`; pruebas en
+`tests/canales_importacion.rs`.
+
+Siguen parciales y sin marcar: TLS, criptografía de alto nivel,
+firmas y el sandbox del sistema operativo (Etapa 5), que exigen
+decisión sobre dependencias revisadas o trabajo por plataforma.

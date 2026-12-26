@@ -136,6 +136,8 @@ impl Comprobador {
         for elemento in &programa.elementos {
             match elemento {
                 Elemento::Instruccion(instruccion) => self.instruccion(instruccion),
+                // Sin resolver lo rechaza el análisis semántico.
+                Elemento::Usar { .. } => {}
                 Elemento::Tarea(tarea) => {
                     self.ambitos.push(HashMap::new());
                     for parametro in &tarea.parametros {
@@ -779,6 +781,19 @@ impl Comprobador {
     }
 
     fn llamada(&mut self, nombre: &str, argumentos: &[Expresion]) {
+        // Canales: el manejador se lee (es copia) y el valor enviado
+        // se mueve al canal; un préstamo enviado lo rechaza también
+        // el análisis semántico, y aquí no se mueve su origen.
+        if nombre == "enviar" {
+            for (indice, argumento) in argumentos.iter().enumerate() {
+                if indice == 1 {
+                    self.valor_en_movimiento(argumento);
+                } else {
+                    self.expresion(argumento);
+                }
+            }
+            return;
+        }
         // Incorporadas: préstamo de lectura implícito, nunca mueven (§8.4).
         if matches!(
             nombre,
@@ -791,6 +806,9 @@ impl Comprobador {
                 | "esperar"
                 | "agregar"
                 | "contiene"
+                | "crear_canal"
+                | "recibir"
+                | "cerrar_canal"
         ) {
             for argumento in argumentos {
                 self.expresion(argumento);
@@ -905,7 +923,11 @@ impl Comprobador {
             ClaseExpresion::Llamada { nombre, .. } => match nombre.as_str() {
                 "longitud" | "tiempo_actual" => TipoValor::Simple(Tipo::Entero),
                 "leer_archivo" | "http_obtener" => TipoValor::Simple(Tipo::Texto),
-                "escribir_archivo" | "esperar" => TipoValor::Simple(Tipo::Nulo),
+                "escribir_archivo" | "esperar" | "enviar" | "cerrar_canal" => {
+                    TipoValor::Simple(Tipo::Nulo)
+                }
+                "crear_canal" => TipoValor::Simple(Tipo::Canal),
+                "recibir" => TipoValor::Desconocido,
                 "contiene" => TipoValor::Simple(Tipo::Booleano),
                 "agregar" => TipoValor::Lista(None),
                 "rango" => TipoValor::Lista(Some(Box::new(TipoValor::Simple(Tipo::Entero)))),

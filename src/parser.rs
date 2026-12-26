@@ -169,6 +169,11 @@ impl Parser {
         while !matches!(self.actual().clase, ClaseToken::FinDeArchivo) {
             if self.es_palabra("tarea") {
                 elementos.push(Elemento::Tarea(self.tarea()?));
+            } else if self.es_palabra("usar") {
+                let posicion = self.avanzar().posicion;
+                let (paquete, _) = self.esperar_identificador()?;
+                self.esperar_fin_de_linea()?;
+                elementos.push(Elemento::Usar { paquete, posicion });
             } else {
                 let contexto = Contexto {
                     en_tarea: false,
@@ -249,7 +254,7 @@ impl Parser {
             Ok(tipo)
         } else {
             self.error(format!(
-                "se esperaba un tipo (Entero, Decimal, Texto, Booleano, Lista, Mapa o Nulo) y se encontró {}",
+                "se esperaba un tipo (Entero, Decimal, Texto, Booleano, Lista, Mapa, Nulo o Canal) y se encontró {}",
                 self.actual().clase.descripcion()
             ))
         }

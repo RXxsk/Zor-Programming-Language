@@ -25,6 +25,8 @@ especificación:
 | `ejemplos/prestamos.zor` | `prestar mutable`, `clonar`, propiedad |
 | `ejemplos/concurrencia.zor` | `en paralelo`, `hilo`, captura de lectura |
 | `ejemplos/entrada_salida.zor` | `pedir`, `mostrar` |
+| `ejemplos/canales.zor` | `crear_canal`, `enviar`, `recibir`, `cerrar_canal` entre hilos |
+| `ejemplos/proyecto_importacion/principal.zor` | `usar saludo`: importación de un paquete local bloqueado en `zor.lock` (se resuelve con el proyecto, no con `analizar` a secas) |
 
 ## Casos negativos
 

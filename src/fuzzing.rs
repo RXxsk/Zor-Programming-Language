@@ -111,6 +111,11 @@ const CORPUS_PROGRAMAS: &[&str] = &[
     "definir x = \"sin cerrar\n",
     "mostrar 1 mayor que 2 mayor que 3\n",
     "definir mutable compartido = 0\nen paralelo\n    hilo\n        compartido = 1\n",
+    // `usar` sin proyecto lo rechaza el frontend; los canales no
+    // entran en el corpus ejecutable porque un mutante con un
+    // `recibir` sin envío bloquearía la campaña (contrapresión):
+    // se prueban con casos deterministas en calidad_etapa7.
+    "usar saludo\nmostrar 1\n",
 ];
 
 const CORPUS_MANIFIESTO: &str = "aplicacion \"Prueba\"\n    modulo Principal\n        proceso principal\n        permitir tiempo.consultar\n        permitir archivos.leer en \"datos\"\n        permitir red.conectar a \"ejemplo.local\"\n        limite tiempo 5000 ms\ndependencia saludo en \"paquetes/saludo\" version \"0.1.0\"\n";
@@ -169,6 +174,8 @@ const DICCIONARIO: &[&str] = &[
     "# comentario\n",
     "tiempo_actual()",
     "leer_archivo(\"x\")",
+    "usar saludo\n",
+    "crear_canal(1)",
     "permitir",
     "tiempo.consultar",
     "archivos.leer",

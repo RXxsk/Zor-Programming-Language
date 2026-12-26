@@ -7,7 +7,8 @@
 //! de capacidades e IPC validado, en [`shield`]) y biblioteca y
 //! cadena de suministro (Etapa 6: archivos delimitados y HTTP en
 //! claro en [`biblioteca`], paquetes locales con `zor.lock` y SBOM
-//! en [`paquetes`]) y calidad (Etapa 7: fuzzing determinista en
+//! en [`paquetes`], con canales e importación de tareas cerrados en
+//! 0.8.0) y calidad (Etapa 7: fuzzing determinista en
 //! [`fuzzing`] y auditoría interna; la externa sigue pendiente)
 //! implementados según la especificación
 //! formal de la Etapa 1 (`docs/ESPECIFICACION.md`). La API de
@@ -39,7 +40,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.7.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.8.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -147,9 +148,12 @@ Biblioteca (Etapa 6): leer_archivo/escribir_archivo solo dentro
 de la raíz declarada (archivos.leer/escribir en «...») y
 concedida; http_obtener solo http:// a destinos declarados
 (red.conectar a «...») y concedidos, con timeout y límites;
-https se rechaza de forma cerrada (sin TLS en esta etapa). Si el
-manifiesto declara dependencias locales, ejecutar y compilar
-exigen un zor.lock íntegro junto al manifiesto.
+https se rechaza de forma cerrada (sin TLS en esta etapa). Canales
+de concurrencia acotados sin capacidad: crear_canal, enviar
+(mueve el valor), recibir y cerrar_canal. Si el manifiesto declara
+dependencias locales, ejecutar y compilar exigen un zor.lock
+íntegro junto al manifiesto, y «usar <paquete>» importa las tareas
+de su principal.zor (un paquete nunca amplía capacidades).
 
 Códigos de salida: 0 éxito; 1 error de análisis, compilación o
 ejecución; 2 error de uso."
@@ -164,9 +168,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.7.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.8.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.7.0"));
+        assert!(version().contains("zorc 0.8.0"));
         assert!(version().contains("3.0.0"));
     }
 

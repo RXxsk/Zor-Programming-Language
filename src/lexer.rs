@@ -73,6 +73,7 @@ const PALABRAS_SIMPLES: &[&str] = &[
     "mostrar",
     "pedir",
     "tarea",
+    "usar",
     "devolver",
     "si",
     "mientras",
