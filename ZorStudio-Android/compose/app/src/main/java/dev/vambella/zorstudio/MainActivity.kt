@@ -62,7 +62,10 @@ private val White = Color.White
 private val Mono = FontFamily.Monospace
 
 private data class LocalCommit(val message: String, val files: List<ZorFileNode>, val date: String)
-private data class StudioPalette(val name: String, val accent: Color, val keyword: Color, val string: Color, val tag: Color)
+private data class StudioPalette(
+    val name: String, val accent: Color, val keyword: Color, val string: Color, val tag: Color,
+    val comment: Color = Color(0xFF6A9955), val number: Color = Color(0xFFB5CEA8)
+)
 
 private val palettes = listOf(
     StudioPalette("Zor", Color(0xFF8B8CFF), Color(0xFFFF7AB2), Color(0xFFFFD479), Color(0xFF6EE7F9)),
@@ -134,7 +137,7 @@ private fun ZorStudioRoot() {
     var tabs by remember { mutableStateOf(listOf(state.activePath)) }
     var commitMessage by remember { mutableStateOf("") }
     var commits by remember { mutableStateOf(readLocalCommits(uiPrefs)) }
-    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "Zor") } ?: palettes.first()) }
+    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "VS Code") } ?: palettes.first { it.name == "VS Code" }) }
     var syntaxEnabled by remember { mutableStateOf(uiPrefs.getBoolean("syntax", true)) }
     var autoCloseEnabled by remember { mutableStateOf(uiPrefs.getBoolean("autoClose", true)) }
     var lineNumbersEnabled by remember { mutableStateOf(uiPrefs.getBoolean("lineNumbers", true)) }
@@ -572,7 +575,7 @@ private fun EditorScreen(
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight().background(Black).padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
-                visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation(\n                    commentColor = palette.comment, stringColor = palette.string, keywordColor = palette.keyword,\n                    commandColor = palette.tag, numberColor = palette.number\n                ) else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii),
                 decorationBox = { inner ->
                     Box {
