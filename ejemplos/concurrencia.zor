@@ -1,0 +1,8 @@
+# Concurrencia sin data races (Etapa 1)
+definir saludo = "Hola"
+en paralelo
+    hilo
+        mostrar saludo
+    hilo
+        mostrar "desde otro hilo"
+mostrar "Fin"

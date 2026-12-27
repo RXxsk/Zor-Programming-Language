@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Diseño AMOLED monocromático blanco y negro -->
+    <color name="zor_amoled_black">#000000</color>
+    <color name="zor_surface">#0A0A0A</color>
+    <color name="zor_outline">#2E2E2E</color>
+    <color name="zor_white">#FFFFFF</color>
+    <color name="zor_muted">#9E9E9E</color>
+</resources>

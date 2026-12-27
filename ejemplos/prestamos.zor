@@ -1,0 +1,9 @@
+# Propiedad, préstamos y clonación explícita (Etapa 1)
+tarea gritar(prestar mutable texto: Texto)
+    texto = texto + "!"
+
+definir mutable saludo = "Hola"
+definir copia = clonar saludo
+gritar(prestar mutable saludo)
+mostrar saludo
+mostrar copia

@@ -1,0 +1,3 @@
+# Entrada y salida por consola (Etapa 1)
+definir nombre = pedir "¿Cómo te llamas? "
+mostrar "Hola, " + nombre

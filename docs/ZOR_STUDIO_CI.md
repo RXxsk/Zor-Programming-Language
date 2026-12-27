@@ -1,6 +1,6 @@
 # Zor Studio: estructura, compilación y publicaciones
 
-**Estado:** primera implementación del IDE y workflows de validación añadidos en la rama de desarrollo. Las ejecuciones de CI aún deben confirmar que cada plataforma compila correctamente.
+**Estado:** primera implementación del IDE y workflows de validación añadidos en la rama de desarrollo. En la reconciliación del 2026-12-26 los workflows se completaron en la rama (triggers en `main`/`feature/plan-desarrollo-zor` con filtro de rutas, caché de Cargo, timeouts, checksum SHA-256 del ejecutable Windows) y se corrigieron las inconsistencias que rompían la publicación: `upload-release.yml` esperaba un workflow «Zor Studio - Debug Android», un artefacto `zor-studio-android` y un APK `arm64` que el pipeline Android no produce; ahora espera el nombre, artefacto (`zor-studio-android-debug`) y APK universal reales. La interfaz de las tres apps pasó a diseño AMOLED monocromático blanco y negro (fondo negro puro `#000000`, grises neutros, texto blanco, sin acentos de color). Las ejecuciones de CI aún deben confirmar que cada plataforma compila correctamente: los workflows no pudieron subirse desde la App de Muse (403 sin permiso Workflows) y quedan listos en local para subida por la web.
 
 ## Estructura de aplicaciones
 
@@ -26,10 +26,10 @@ Cada carpeta contiene su propio `Cargo.toml`, código fuente y README. Las tres 
 | Workflow | Proyecto | Artefacto |
 |---|---|---|
 | `debug-windows.yml` | `ZorStudio-Windows` | `Zor-Studio-Windows-x64.exe` |
-| `debug-android.yml` | `ZorStudio-Android` | `Zor-Studio-Android-arm64-debug.apk` |
+| `debug-android.yml` | `ZorStudio-Android` | `Zor-Studio-Android-universal-debug.apk` |
 | `debug-linux.yml` | `ZorStudio-Linux` | `Zor-Studio-Linux-x86_64.tar.gz` |
 
-Cada workflow ejecuta las pruebas y construye su proyecto de forma independiente. Los artefactos Debug expiran en 30 días.
+Cada workflow ejecuta las pruebas y construye su proyecto de forma independiente, en push a `main`/`feature/plan-desarrollo-zor` y en PR a `main` cuando cambian los archivos de su plataforma, además de manualmente. Los artefactos Debug expiran en 30 días.
 
 ## Flujo de publicación
 

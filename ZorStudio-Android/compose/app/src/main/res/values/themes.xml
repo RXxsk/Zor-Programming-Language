@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ZorStudio" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/zor_amoled_black</item>
+        <item name="android:statusBarColor">@color/zor_amoled_black</item>
+        <item name="android:navigationBarColor">@color/zor_amoled_black</item>
+        <item name="android:colorAccent">@color/zor_white</item>
+        <item name="android:textColorPrimary">@color/zor_white</item>
+        <item name="android:textColorSecondary">@color/zor_muted</item>
+    </style>
+</resources>

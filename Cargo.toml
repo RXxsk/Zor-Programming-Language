@@ -1,0 +1,85 @@
+[package]
+name = "zorc"
+version = "0.11.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Compilador de Zor, lenguaje de programación de alto nivel con sintaxis en español latino"
+license = "MIT"
+repository = "https://github.com/RXxsk/Zor-Programming-Language"
+homepage = "https://github.com/RXxsk/Zor-Programming-Language"
+authors = ["A. Vambella Dev"]
+keywords = ["compiler", "programming-language", "zor"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = [".github/*"]
+
+[[bin]]
+name = "zorc"
+path = "src/main.rs"
+
+[lib]
+name = "zorc"
+path = "src/lib.rs"
+
+# Cierre de parciales de seguridad (0.9.0): dependencias revisadas y
+# auditadas, mínimas y con features recortadas. Inventario, licencias,
+# motivo y auditoría en docs/DEPENDENCIAS.md; versiones exactas en
+# Cargo.lock (versionado) y árbol completo en el SBOM de `zorc sbom`.
+# El código propio de zorc sigue con unsafe prohibido; algunas
+# dependencias contienen unsafe interno (ring, libc vía landlock/
+# seccompiler, getrandom), declarado en docs/DEPENDENCIAS.md.
+[dependencies]
+# TLS 1.2/1.3 con verificación de certificado y host (rustls+ring)
+# y raíces públicas de Mozilla (webpki-roots).
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+webpki-roots = "1"
+rustls-pki-types = "1"
+# Firmas Ed25519 de zor.lock/paquetes.
+ed25519-dalek = { version = "3", default-features = false }
+# Criptografía de alto nivel de la biblioteca (§13): SHA-256,
+# HMAC-SHA-256 y cifrado autenticado XChaCha20-Poly1305.
+sha2 = { version = "0.11", default-features = false }
+hmac = { version = "0.13", default-features = false }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+# Aleatorio seguro del sistema operativo (claves y nonces).
+rand_core = { version = "0.6", features = ["getrandom"] }
+zeroize = "1"
+
+# Sandbox del SO solo en Linux: Landlock (sistema de archivos) y
+# seccomp (llamadas al sistema) para el trabajador de Zor Shield.
+# Windows/macOS no enlazan estas dependencias y siguen sin sandbox.
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4"
+seccompiler = "0.4"
+# Solo constantes SYS_* para la lista de seccomp; zorc no llama libc.
+libc = "0.2"
+
+[dev-dependencies]
+# Solo pruebas: certificados TLS locales autofirmados generados al
+# vuelo; ningún test depende de internet ni de claves en el repo.
+rcgen = "0.13"
+
+[profile.release]
+debug = false
+lto = true
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"
+# Etapa 7: nada de abortar sobre entrada no confiable. Con
+# `-D warnings` (.cargo/config.toml) estos warn son errores en la
+# práctica; las excepciones justificadas van con #[allow] local y
+# en pruebas se permiten vía clippy.toml.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+unreachable = "warn"
+nursery = "allow"
+cargo = "allow"

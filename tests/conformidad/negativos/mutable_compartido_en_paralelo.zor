@@ -1,0 +1,7 @@
+# error-esperado: propiedad
+definir mutable contador = 0
+en paralelo
+    hilo
+        contador = contador + 1
+    hilo
+        contador = contador + 1

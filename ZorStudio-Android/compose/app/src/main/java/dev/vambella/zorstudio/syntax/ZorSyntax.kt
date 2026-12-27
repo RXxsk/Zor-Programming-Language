@@ -19,11 +19,11 @@ class ZorSyntaxTransformation : VisualTransformation {
         regex.findAll(source).forEach { match ->
             val token = match.value
             val style = when {
-                token.startsWith("#") -> SpanStyle(color = Color(0xFF636872), fontWeight = FontWeight.Normal)
-                token.startsWith("\"") || token.startsWith("'") -> SpanStyle(color = Color(0xFFE2E4E9))
+                token.startsWith("#") -> SpanStyle(color = Color(0xFF757575), fontWeight = FontWeight.Normal)
+                token.startsWith("\"") || token.startsWith("'") -> SpanStyle(color = Color(0xFFE0E0E0))
                 token in structural -> SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)
-                token in commands -> SpanStyle(color = Color(0xFFD4D7DD), fontWeight = FontWeight.SemiBold)
-                token in operators || token.firstOrNull()?.isDigit() == true -> SpanStyle(color = Color(0xFFA8ADB8))
+                token in commands -> SpanStyle(color = Color(0xFFBDBDBD), fontWeight = FontWeight.SemiBold)
+                token in operators || token.firstOrNull()?.isDigit() == true -> SpanStyle(color = Color(0xFF9E9E9E))
                 else -> null
             }
             if (style != null) result.addStyle(style, match.range.first, match.range.last + 1)

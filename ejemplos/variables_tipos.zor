@@ -1,0 +1,12 @@
+# Variables, mutabilidad y tipos (Etapa 1)
+definir nombre: Texto = "Ana"
+definir mutable edad: Entero = 30
+definir altura = 1.68
+definir activa = verdadero
+definir apodo = nulo
+
+edad = edad + 1
+mostrar nombre
+mostrar edad
+mostrar altura
+mostrar activa

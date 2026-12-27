@@ -1,0 +1,3 @@
+# error-esperado: tipos
+si 1
+    mostrar "no"

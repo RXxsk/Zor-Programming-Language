@@ -1,0 +1,4 @@
+# error-esperado: propiedad
+tarea crear() -> Texto
+    definir local = "Hola"
+    devolver prestar local

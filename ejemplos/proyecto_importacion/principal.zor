@@ -1,0 +1,3 @@
+# Importación de tareas de un paquete local bloqueado en zor.lock
+usar saludo
+mostrar saludar("Zor")

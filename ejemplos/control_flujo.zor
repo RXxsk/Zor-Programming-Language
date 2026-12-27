@@ -1,0 +1,16 @@
+# Condicionales y bucles (Etapa 1)
+definir mutable contador = 0
+mientras contador menor que 3
+    contador = contador + 1
+    si contador es 2
+        continuar
+    mostrar contador
+
+definir notas = [8, 9, 10]
+por cada nota en notas
+    si nota mayor o igual que 9
+        mostrar "Excelente"
+    si no si nota mayor que 6
+        mostrar "Aprobado"
+    si no
+        mostrar "A repasar"

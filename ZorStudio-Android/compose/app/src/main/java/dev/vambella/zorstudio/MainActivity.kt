@@ -242,7 +242,7 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp).glassSurface(state.darkTheme, 16).padding(12.dp)) {
         LazyColumn(Modifier.weight(1f), reverseLayout = false) {
             items(state.terminal) { line ->
-                Text(line.text, color = if (line.error) Color(0xFFE28C8C) else MaterialTheme.colorScheme.onBackground, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
+                Text(line.text, color = if (line.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
             }
             if (state.terminal.isEmpty()) item { Text("Escribe ayuda para ver los comandos disponibles.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         }
@@ -283,7 +283,7 @@ private fun MoreScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Modo oscuro AMOLED", fontWeight = FontWeight.Medium)
-                Text(if (state.darkTheme) "Fondo negro profundo" else "Modo claro cristal", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (state.darkTheme) "AMOLED negro puro" else "Blanco monocromático", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(state.darkTheme, { vm.toggleTheme() })
         }

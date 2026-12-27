@@ -1,0 +1,7 @@
+# error-esperado: propiedad
+tarea consumir(texto: Texto)
+    mostrar texto
+
+definir mensaje = "Hola"
+consumir(mensaje)
+mostrar mensaje

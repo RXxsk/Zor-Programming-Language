@@ -1,0 +1,4 @@
+aplicacion "EjemploImportacion"
+    modulo Principal
+        proceso principal
+dependencia saludo en "paquetes/saludo" version "0.1.0"

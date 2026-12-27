@@ -1,0 +1,11 @@
+# Canales acotados entre hilos (cierre de parciales Etapa 6)
+definir canal = crear_canal(2)
+en paralelo
+    hilo
+        enviar(canal, "Hola")
+        enviar(canal, "desde un canal")
+        cerrar_canal(canal)
+    hilo
+        mostrar recibir(canal)
+        mostrar recibir(canal)
+mostrar "Fin"

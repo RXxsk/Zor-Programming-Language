@@ -97,26 +97,35 @@ mod tests {
 impl eframe::App for ZorStudio {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = egui::Color32::from_rgb(16, 19, 25);
-        visuals.window_fill = egui::Color32::from_rgb(25, 31, 41);
-        visuals.extreme_bg_color = egui::Color32::from_rgb(13, 17, 23);
-        visuals.code_bg_color = egui::Color32::from_rgb(18, 23, 32);
-        visuals.faint_bg_color = egui::Color32::from_rgb(35, 43, 56);
-        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(35, 43, 56);
-        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(54, 68, 88);
-        visuals.widgets.active.bg_fill = egui::Color32::from_rgb(75, 105, 145);
-        visuals.selection.bg_fill = egui::Color32::from_rgb(55, 91, 137);
-        visuals.override_text_color = Some(egui::Color32::from_rgb(229, 234, 242));
+        visuals.panel_fill = egui::Color32::BLACK; // AMOLED negro puro
+        visuals.window_fill = egui::Color32::from_rgb(10, 10, 10);
+        visuals.extreme_bg_color = egui::Color32::BLACK;
+        visuals.code_bg_color = egui::Color32::from_rgb(10, 10, 10);
+        visuals.faint_bg_color = egui::Color32::from_rgb(22, 22, 22);
+        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(22, 22, 22);
+        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(38, 38, 38);
+        visuals.widgets.active.bg_fill = egui::Color32::WHITE;
+        visuals.selection.bg_fill = egui::Color32::from_rgb(66, 66, 66);
+        visuals.override_text_color = Some(egui::Color32::WHITE);
+        visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(189, 189, 189);
+        visuals.widgets.hovered.fg_stroke.color = egui::Color32::WHITE;
+        visuals.widgets.active.fg_stroke.color = egui::Color32::BLACK;
+        visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(46, 46, 46);
+        visuals.widgets.hovered.bg_stroke.color = egui::Color32::from_rgb(97, 97, 97);
+        visuals.selection.stroke.color = egui::Color32::WHITE;
+        visuals.hyperlink_color = egui::Color32::WHITE;
+        visuals.warn_fg_color = egui::Color32::WHITE;
+        visuals.error_fg_color = egui::Color32::WHITE;
         ctx.set_visuals(visuals);
 
         let width = ctx.screen_rect().width();
         let compact = width < 760.0;
-        let accent = egui::Color32::from_rgb(138, 180, 248);
-        let panel = egui::Color32::from_rgb(25, 31, 41);
-        let muted = egui::Color32::from_rgb(154, 168, 186);
+        let accent = egui::Color32::WHITE; // monocromático: sin acento de color
+        let panel = egui::Color32::from_rgb(10, 10, 10);
+        let muted = egui::Color32::from_rgb(158, 158, 158);
 
         egui::TopBottomPanel::top("topbar")
-            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(18, 12)))
+            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(18.0, 12.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("◈").size(25.0).strong().color(accent));
@@ -128,14 +137,15 @@ impl eframe::App for ZorStudio {
                     ui.separator();
                     ui.add_space(10.0);
                     let actions = [
-                        ("＋ Nuevo", egui::Color32::from_rgb(49, 63, 82)),
-                        ("Abrir", egui::Color32::from_rgb(49, 63, 82)),
-                        ("Guardar", egui::Color32::from_rgb(49, 91, 145)),
-                        ("Revisar", egui::Color32::from_rgb(49, 63, 82)),
-                        ("Ayuda", egui::Color32::from_rgb(49, 63, 82)),
+                        ("＋ Nuevo", egui::Color32::from_rgb(22, 22, 22)),
+                        ("Abrir", egui::Color32::from_rgb(22, 22, 22)),
+                        ("Guardar", egui::Color32::WHITE),
+                        ("Revisar", egui::Color32::from_rgb(22, 22, 22)),
+                        ("Ayuda", egui::Color32::from_rgb(22, 22, 22)),
                     ];
                     for (index, (label, fill)) in actions.iter().enumerate() {
-                        let button = egui::Button::new(egui::RichText::new(*label).strong())
+                        let text_color = if *fill == egui::Color32::WHITE { egui::Color32::BLACK } else { egui::Color32::WHITE };
+                        let button = egui::Button::new(egui::RichText::new(*label).strong().color(text_color))
                             .fill(*fill)
                             .min_size(egui::vec2(if compact { 70.0 } else { 88.0 }, 34.0));
                         if ui.add(button).clicked() {
@@ -153,10 +163,10 @@ impl eframe::App for ZorStudio {
             });
 
         egui::TopBottomPanel::bottom("statusbar")
-            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(16, 8)))
+            .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::symmetric(16.0, 8.0)))
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new("●").color(egui::Color32::from_rgb(105, 197, 139)));
+                    ui.label(egui::RichText::new("●").color(egui::Color32::WHITE));
                     ui.label(egui::RichText::new(&self.status).color(muted));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(egui::RichText::new(format!(
@@ -173,7 +183,7 @@ impl eframe::App for ZorStudio {
                 .resizable(true)
                 .default_width(238.0)
                 .width_range(190.0..=320.0)
-                .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::same(16)))
+                .frame(egui::Frame::none().fill(panel).inner_margin(egui::Margin::same(16.0)))
                 .show(ctx, |ui| {
                     ui.label(egui::RichText::new("ESPACIO DE TRABAJO").size(10.0).strong().color(muted));
                     ui.add_space(12.0);
@@ -210,7 +220,7 @@ impl eframe::App for ZorStudio {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(egui::Color32::from_rgb(16, 19, 25)).inner_margin(egui::Margin::same(18)))
+            .frame(egui::Frame::none().fill(egui::Color32::BLACK).inner_margin(egui::Margin::same(18.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading(if compact { "programa.zor" } else { "Editor" });
@@ -222,9 +232,9 @@ impl eframe::App for ZorStudio {
                 });
                 ui.add_space(10.0);
                 egui::Frame::none()
-                    .fill(egui::Color32::from_rgb(18, 23, 32))
+                    .fill(egui::Color32::from_rgb(10, 10, 10))
                     .rounding(egui::Rounding::same(12.0))
-                    .inner_margin(egui::Margin::same(14))
+                    .inner_margin(egui::Margin::same(14.0))
                     .show(ui, |ui| {
                         let editor_height = ui.available_height().max(240.0);
                         ui.add_sized(
