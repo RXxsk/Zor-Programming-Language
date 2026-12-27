@@ -8,6 +8,7 @@ on:
       - feature/zor-studio-app
       - feature/android-local-zor-engine
       - feature/android-professional-amoled-ui
+      - feature/android-compose-html-reference
     paths:
       - "ZorStudio-Android/**"
       - ".github/workflows/debug-android.yml"
