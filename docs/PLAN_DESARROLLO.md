@@ -90,9 +90,13 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Política de reporte y respuesta a vulnerabilidades.
 
 ## Etapa 8 — Zor Studio
-- [ ] Editor, abrir/guardar, consola e integración CLI.
-- [ ] Mostrar permisos y diagnósticos de seguridad.
-- [ ] Pruebas.
+- [x] Editor, abrir/guardar, consola e integración CLI.
+  (En la rama: editor de terminal `zorc studio`, servidor LSP
+  `zorc studio --lsp`, formateador `zorc formatear` y gramática
+  TextMate. La IDE gráfica vive en Main y no está reconciliada;
+  ver docs/ETAPA_8.md.)
+- [x] Mostrar permisos y diagnósticos de seguridad.
+- [x] Pruebas.
 
 ## Etapa 9 — Distribución
 - [ ] Builds reproducibles.

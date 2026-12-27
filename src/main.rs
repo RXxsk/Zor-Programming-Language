@@ -111,6 +111,8 @@ fn main() -> ExitCode {
         "sbom" => error_uso("sbom no admite argumentos"),
         "compilar" => comando_compilar(resto),
         "ejecutar" => comando_ejecutar(resto),
+        "formatear" => comando_formatear(resto),
+        "studio" => comando_studio(resto),
         "--version" | "-V" | "--help" | "-h" | "ayuda" => {
             error_uso("ese comando no admite argumentos")
         }
@@ -251,6 +253,100 @@ fn mostrar_diagnosticos(archivo: &Path, diagnosticos: &[zorc::ast::Diagnostico])
             diagnostico.categoria,
             diagnostico.mensaje
         );
+    }
+}
+
+/// `zorc formatear <archivo.zor> [--verificar]`: aplica el
+/// formateador oficial de Studio en el sitio, o con `--verificar`
+/// solo comprueba (código 1 si el archivo no está formateado).
+fn comando_formatear(argumentos: &[String]) -> ExitCode {
+    let mut verificar = false;
+    let mut archivo: Option<PathBuf> = None;
+    for argumento in argumentos {
+        match argumento.as_str() {
+            "--verificar" => verificar = true,
+            otro if otro.starts_with('-') => {
+                return error_uso(&format!("opción desconocida: {otro}"));
+            }
+            _ => {
+                if archivo.is_some() {
+                    return error_uso("solo se admite un archivo .zor");
+                }
+                archivo = Some(PathBuf::from(argumento));
+            }
+        }
+    }
+    let Some(archivo) = archivo else {
+        return error_uso("uso: zorc formatear <archivo.zor> [--verificar]");
+    };
+    if archivo.extension() != Some(std::ffi::OsStr::new("zor")) {
+        return error_uso(&format!(
+            "el archivo debe tener extensión .zor: {}",
+            archivo.display()
+        ));
+    }
+    let fuente = match leer_texto_limitado(&archivo, LIMITE_BYTES_FUENTE) {
+        Ok(fuente) => fuente,
+        Err(mensaje) => return error(&mensaje),
+    };
+    let formateado = zorc::studio::formatear(&fuente);
+    if verificar {
+        if formateado == fuente {
+            println!("{} ya está formateado.", archivo.display());
+            ExitCode::SUCCESS
+        } else {
+            eprintln!(
+                "{} no está formateado (zorc formatear lo corrige).",
+                archivo.display()
+            );
+            ExitCode::from(1)
+        }
+    } else if formateado == fuente {
+        println!("{} ya estaba formateado.", archivo.display());
+        ExitCode::SUCCESS
+    } else {
+        match fs::write(&archivo, formateado) {
+            Ok(()) => {
+                println!("Formateado {}.", archivo.display());
+                ExitCode::SUCCESS
+            }
+            Err(fallo) => error(&format!(
+                "no se pudo escribir {}: {fallo}",
+                archivo.display()
+            )),
+        }
+    }
+}
+
+/// `zorc studio --lsp` sirve LSP por stdio para editores;
+/// `zorc studio <archivo.zor>` abre el editor de terminal con
+/// consola, diagnósticos y permisos integrados.
+fn comando_studio(argumentos: &[String]) -> ExitCode {
+    match argumentos {
+        [opcion] if opcion == "--lsp" => {
+            let entrada = std::io::stdin().lock();
+            let salida = std::io::stdout();
+            match zorc::studio::servir_lsp(entrada, salida.lock()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(fallo) => error(&format!("servidor LSP: {fallo}")),
+            }
+        }
+        [archivo] if !archivo.starts_with('-') => {
+            let ruta = PathBuf::from(archivo);
+            if ruta.extension() != Some(std::ffi::OsStr::new("zor")) {
+                return error_uso(&format!(
+                    "el archivo debe tener extensión .zor: {}",
+                    ruta.display()
+                ));
+            }
+            let entrada = std::io::stdin().lock();
+            let salida = std::io::stdout();
+            match zorc::studio::editor_terminal(&ruta, entrada, salida.lock()) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(fallo) => error(&format!("Zor Studio: {fallo}")),
+            }
+        }
+        _ => error_uso("uso: zorc studio --lsp | zorc studio <archivo.zor>"),
     }
 }
 

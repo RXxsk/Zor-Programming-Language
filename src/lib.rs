@@ -43,7 +43,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.9.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.10.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -114,6 +114,9 @@ Uso:
     zorc paquetes sbom [directorio]
     zorc claves generar <ruta-clave-privada>
     zorc sbom
+    zorc formatear <archivo.zor> [--verificar]
+    zorc studio <archivo.zor>
+    zorc studio --lsp
 
 Comandos:
     nuevo       Crea un proyecto nuevo (principal.zor y
@@ -138,6 +141,14 @@ Comandos:
                 0600, sin sobrescribir) e imprime la pública.
     sbom        Emite el SBOM CycloneDX de zorc con el árbol
                 completo de dependencias revisadas.
+    formatear   Formateador oficial (Etapa 8): indentación de 4
+                espacios, idempotente. --verificar solo comprueba
+                y sale con código 1 si falta formatear.
+    studio      Zor Studio en la rama (Etapa 8): editor de
+                terminal con consola, diagnósticos y permisos, o
+                servidor LSP por stdio con --lsp para editores
+                (diagnósticos, hover, completado, definición y
+                formateo). No es la IDE gráfica de Main.
 
 Capacidades: si junto al archivo hay un manifiesto.zor, se usa
 para declarar capacidades (o el indicado con --manifiesto).
@@ -178,9 +189,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.9.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.10.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.9.0"));
+        assert!(version().contains("zorc 0.10.0"));
         assert!(version().contains("3.0.0"));
     }
 

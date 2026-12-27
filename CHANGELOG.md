@@ -3,6 +3,26 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.10.0 (Etapa 8: Zor Studio en la rama)
+
+### Añadido
+
+- Núcleo de Studio (`src/studio.rs`): diagnósticos estructurados
+  del frontend, informe de permisos y seguridad desde el
+  manifiesto, catálogo de palabras clave e incorporadas y tareas
+  del documento.
+- Editor de terminal `zorc studio <archivo.zor>` (abrir, editar
+  por líneas, guardar, consola integrada sin capacidades
+  concedidas, diagnósticos y permisos) y servidor LSP por stdio
+  `zorc studio --lsp` (diagnósticos, hover, completado, definición
+  y formateo; JSON propio acotado, robusto ante mensajes
+  malformados).
+- Formateador oficial `zorc formatear [--verificar]`, idempotente,
+  y gramática TextMate en `editores/zor.tmLanguage.json`.
+- `zorc` sube a 0.10.0; la especificación sigue en 3.0.0. Las
+  aplicaciones Zor Studio de Main no se incorporan ni se
+  reconcilian en esta etapa. Detalle en docs/ETAPA_8.md.
+
 ## [Sin publicar] — 0.9.0 (dependencias revisadas: TLS, criptografía, firmas, sandbox Linux)
 
 ### Añadido
