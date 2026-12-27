@@ -245,7 +245,7 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                     Text("Almacenamiento local · Este dispositivo", fontSize = 10.sp, color = Muted)
                 }
                 Surface(shape = RoundedCornerShape(14.dp), color = RaisedBlack, modifier = Modifier.size(48.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.FolderCode, null, tint = White, modifier = Modifier.size(25.dp)) }
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.FolderOpen, null, tint = White, modifier = Modifier.size(25.dp)) }
                 }
             }
             Spacer(Modifier.height(17.dp))
@@ -259,7 +259,7 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         }
         ScreenHeading("ACCIONES RÁPIDAS", "Continúa trabajando", "Herramientas principales")
         Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            QuickAction("Nuevo archivo", Icons.Rounded.FilePlus2, { vm.showCreateDialog(true) }, Modifier.weight(1f))
+            QuickAction("Nuevo archivo", Icons.Rounded.NoteAdd, { vm.showCreateDialog(true) }, Modifier.weight(1f))
             QuickAction("Explorador", Icons.Rounded.FolderOpen, { vm.setSection(StudioSection.EXPLORER) }, Modifier.weight(1f))
             QuickAction("Terminal", Icons.Rounded.Terminal, { vm.setSection(StudioSection.TERMINAL) }, Modifier.weight(1f))
         }
