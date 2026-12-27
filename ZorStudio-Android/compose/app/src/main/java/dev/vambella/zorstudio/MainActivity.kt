@@ -132,7 +132,7 @@ private fun ZorStudioRoot() {
                         })
                         StudioSection.EXPLORER -> ExplorerScreen(state, vm, createName, { createName = it })
                         StudioSection.CODE -> EditorScreen(
-                            state, vm, tabs, { tabs = it }, syntaxEnabled, lineNumbersEnabled,
+                            state, vm, tabs, { tabs = it }, syntaxEnabled, autoCloseEnabled, lineNumbersEnabled,
                             wrapEnabled, symbolBarEnabled, tabSize, selectedPalette
                         )
                         StudioSection.SEARCH -> SearchScreen(state, vm, replaceText, { replaceText = it })
@@ -451,7 +451,7 @@ private fun ExplorerScreen(state: StudioUiState, vm: ZorStudioViewModel, createN
 @Composable
 private fun EditorScreen(
     state: StudioUiState, vm: ZorStudioViewModel, tabs: List<String>, onTabs: (List<String>) -> Unit,
-    syntaxEnabled: Boolean, lineNumbersEnabled: Boolean, wrapEnabled: Boolean, symbolBarEnabled: Boolean,
+    syntaxEnabled: Boolean, autoCloseEnabled: Boolean, lineNumbersEnabled: Boolean, wrapEnabled: Boolean, symbolBarEnabled: Boolean,
     tabSize: Int, palette: StudioPalette
 ) {
     Column(Modifier.fillMaxSize().background(Black)) {
