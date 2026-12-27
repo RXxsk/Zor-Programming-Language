@@ -599,7 +599,9 @@ private fun EditorScreen(
                     editorValue = next
                     vm.updateEditor(next.text)
                 },
-                modifier = Modifier.weight(1f).fillMaxHeight().background(Black).padding(10.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight().background(Black)
+                    .then(if (wrapEnabled) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                    .padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
                 visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation(
                     commentColor = palette.comment, stringColor = palette.string, keywordColor = palette.keyword,
@@ -729,6 +731,7 @@ private fun PreviewScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 factory = { context ->
                     WebView(context).apply {
                         settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         webViewClient = WebViewClient()
@@ -759,6 +762,7 @@ private fun PreviewScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 
 private fun buildPreviewDocument(files: List<ZorFileNode>, activePath: String): String {
     val htmlFile = files.firstOrNull { it.path == activePath && it.path.endsWith(".html", ignoreCase = true) }
+        ?: files.firstOrNull { it.path == "index.html" }
         ?: files.firstOrNull { it.path.endsWith(".html", ignoreCase = true) }
         ?: return "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
 
