@@ -181,3 +181,15 @@ profesional»):
   entorno. El binario Windows y el APK **no** se compilaron
   aquí: su prueba real será el CI cuando los workflows estén
   en GitHub.
+
+## Fusión a Main (2026-12-26)
+
+Jefe autorizó fusionar `feature/plan-desarrollo-zor` en Main y
+subió por la web los cinco workflows completados
+(`ci.yml`, `debug-android.yml`, `debug-linux.yml`,
+`debug-windows.yml`, `upload-release.yml`), que quedaron en
+Main con hashes idénticos a los archivos locales preparados.
+La fusión se hizo vía PR #4, resolviendo los conflictos
+README/Zor Studio con el contenido ya reconciliado de la
+rama y conservando intactos los workflows de Main. La rama
+no se borra.
