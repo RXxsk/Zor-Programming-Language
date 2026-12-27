@@ -604,6 +604,7 @@ private fun EditorScreen(
                     .padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
                 visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation(
+                    language = state.activePath.substringAfterLast('.', "zor").lowercase(),
                     commentColor = palette.comment, stringColor = palette.string, keywordColor = palette.keyword,
                     commandColor = palette.tag, numberColor = palette.number
                 ) else androidx.compose.ui.text.input.VisualTransformation.None,
