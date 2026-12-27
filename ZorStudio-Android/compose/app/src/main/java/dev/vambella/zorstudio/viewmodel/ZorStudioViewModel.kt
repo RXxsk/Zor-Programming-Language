@@ -114,19 +114,54 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun analyze() {
-        val issues = ZorSourceAnalyzer.checkIndentation(_state.value.editorText)
-        _state.update { it.copy(diagnostics = issues) }
-        appendTerminal(if (issues.isEmpty()) "Análisis de sangría: sin incidencias." else "Análisis: ${issues.size} incidencia(s) de sangría.", issues.isNotEmpty())
+        val source = _state.value.editorText
+        val response = NativeZorEngine.analyze(source)
+        val issues = when {
+            response.startsWith("ERROR:") -> listOf(response.removePrefix("ERROR:"))
+            response.isBlank() -> emptyList()
+            else -> response.lines().filter { it.isNotBlank() }
+        }
+        _state.update { it.copy(diagnostics = issues, activeSection = StudioSection.TERMINAL) }
+        appendTerminal(
+            if (issues.isEmpty()) "Análisis oficial de Zor: sin diagnósticos."
+            else "Análisis oficial de Zor: ${issues.size} diagnóstico(s).",
+            issues.any { response.startsWith("ERROR:") }
+        )
+        issues.forEach { appendTerminal(it, response.startsWith("ERROR:")) }
     }
 
     fun executePreview() {
         val source = _state.value.editorText
         _state.update { it.copy(isRunning = true, activeSection = StudioSection.TERMINAL) }
         viewModelScope.launch(Dispatchers.Default) {
-            val result = ZorPreviewRuntime().execute(source)
+            val result = NativeZorEngine.execute(source)
             _state.update { s ->
-                s.copy(isRunning = false, terminal = s.terminal + listOf(TerminalLine("> Ejecutar · simulador experimental")) +
-                    result.output.map { TerminalLine(it) } + result.errors.map { TerminalLine(it, true) })
+                s.copy(
+                    isRunning = false,
+                    terminal = (s.terminal + listOf(TerminalLine("> zorc ejecutar · runtime oficial")) +
+                        result.output.lineSequence().filter { it.isNotEmpty() }.map { TerminalLine(it) } +
+                        listOfNotNull(result.error?.let { TerminalLine(it, true) })).takeLast(300)
+                )
+            }
+        }
+    }
+
+    private fun compileCurrentToRust() {
+        val source = _state.value.editorText
+        _state.update { it.copy(isRunning = true, activeSection = StudioSection.TERMINAL) }
+        viewModelScope.launch(Dispatchers.Default) {
+            val result = NativeZorEngine.compileToRust(source)
+            _state.update { s ->
+                val lines = when {
+                    result.isSuccess -> {
+                        val code = result.getOrThrow()
+                        listOf(TerminalLine("Backend oficial: Rust seguro generado (${code.length} caracteres).")) +
+                            code.lineSequence().take(160).map { TerminalLine(it) } +
+                            if (code.lineSequence().count() > 160) listOf(TerminalLine("… salida truncada en la terminal; el backend generó el contenido completo.")) else emptyList()
+                    }
+                    else -> listOf(TerminalLine(result.exceptionOrNull()?.message ?: "Falló la generación de Rust.", true))
+                }
+                s.copy(isRunning = false, terminal = (s.terminal + TerminalLine("> zorc compilar") + lines).takeLast(300))
             }
         }
     }
@@ -134,15 +169,16 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     fun runCommand(command: String) {
         val trimmed = command.trim()
         if (trimmed.isEmpty()) return
-        val response = when (trimmed) {
-            "zorc --version" -> "zorc no está instalado en esta versión Android."
-            "zorc nuevo" -> "Usa Explorador → Nuevo archivo para crear un documento."
-            "zorc compilar", "zorc ejecutar" -> "El compilador nativo zorc todavía no está integrado en Android."
-            "help", "ayuda" -> "Comandos disponibles: ayuda, clear, zorc --version, zorc nuevo, zorc compilar, zorc ejecutar"
-            "clear" -> { _state.update { it.copy(terminal = emptyList()) }; "" }
-            else -> "Comando no reconocido. Escribe ayuda."
+        when (trimmed) {
+            "clear" -> _state.update { it.copy(terminal = emptyList()) }
+            "zorc --version" -> appendTerminal("$ $trimmed\\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
+            "zorc analizar" -> { appendTerminal("$ $trimmed"); analyze() }
+            "zorc compilar" -> { appendTerminal("$ $trimmed"); compileCurrentToRust() }
+            "zorc ejecutar" -> { appendTerminal("$ $trimmed"); executePreview() }
+            "zorc nuevo" -> appendTerminal("$ $trimmed\\nUsa Explorador → Nuevo archivo para crear un documento.")
+            "help", "ayuda" -> appendTerminal("$ $trimmed\\nComandos: ayuda, clear, zorc --version, zorc nuevo, zorc analizar, zorc compilar, zorc ejecutar")
+            else -> appendTerminal("$ $trimmed\\nComando no reconocido. Escribe ayuda.", true)
         }
-        if (response.isNotEmpty()) appendTerminal("$ $trimmed\n$response")
     }
 
     private fun appendTerminal(text: String, error: Boolean = false) =
