@@ -224,7 +224,23 @@ private fun ZorStudioRoot() {
                             state, vm, tabSize, { tabSize = it },
                             onNavigate = vm::setSection,
                             onShowAll = { vm.setSection(StudioSection.HOME) },
-                            onExport = { exportLauncher.launch(state.activePath.substringAfterLast('/')) }
+                            onExport = { exportLauncher.launch(state.activePath.substringAfterLast('/')) },
+                            onReset = {
+                                uiPrefs.edit().clear().apply()
+                                commits = emptyList()
+                                selectedPalette = palettes.first { it.name == "Zor" }
+                                syntaxEnabled = true
+                                autoCloseEnabled = true
+                                lineNumbersEnabled = true
+                                wrapEnabled = false
+                                symbolBarEnabled = true
+                                tabSize = 2
+                                tabs = listOf("src/principal.zor")
+                                commitMessage = ""
+                                replaceText = ""
+                                createName = ""
+                                vm.resetProject()
+                            }
                         )
                     }
                 }
@@ -978,8 +994,9 @@ private fun ThemesScreen(selected: StudioPalette, onSelect: (StudioPalette) -> U
 @Composable
 private fun SettingsScreen(
     state: StudioUiState, vm: ZorStudioViewModel, tabSize: Int, onTabSize: (Int) -> Unit,
-    onNavigate: (StudioSection) -> Unit, onShowAll: () -> Unit, onExport: () -> Unit
+    onNavigate: (StudioSection) -> Unit, onShowAll: () -> Unit, onExport: () -> Unit, onReset: () -> Unit
 ) {
+    var confirmReset by remember { mutableStateOf(false) }
     PageColumn {
         PageHeading("Ajustes", "Herramientas y personalización")
         SectionLabel("Herramientas")
@@ -1016,10 +1033,31 @@ private fun SettingsScreen(
         StudioCard {
             SecondaryButton("Ver todas las pantallas", onShowAll, Modifier.fillMaxWidth())
             SecondaryButton("Descargar archivo actual", onExport, Modifier.fillMaxWidth())
-            TextButton(onClick = { vm.showCreateDialog(true) }) { Text("Crear archivo", color = White) }
+            Button(
+                onClick = { confirmReset = true },
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5D5D), contentColor = White)
+            ) { Text("Borrar todo", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
         SectionLabel("Zor 1.1")
         Text("Zor Studio · Android · Motor local", color = Dim, fontSize = 10.sp)
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("¿Borrar todos los datos?", color = White) },
+            text = { Text("Se eliminarán los archivos, el historial local y los ajustes de Zor Studio. Se restaurará el proyecto inicial.", color = Dim) },
+            confirmButton = {
+                TextButton(onClick = { confirmReset = false; onReset() }) {
+                    Text("Borrar todo", color = Color(0xFFFF5D5D))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Cancelar", color = White) }
+            },
+            containerColor = Panel
+        )
     }
 }
 
