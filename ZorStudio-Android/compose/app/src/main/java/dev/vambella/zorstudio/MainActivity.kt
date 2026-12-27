@@ -575,7 +575,10 @@ private fun EditorScreen(
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight().background(Black).padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
-                visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation(\n                    commentColor = palette.comment, stringColor = palette.string, keywordColor = palette.keyword,\n                    commandColor = palette.tag, numberColor = palette.number\n                ) else androidx.compose.ui.text.input.VisualTransformation.None,
+                visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation(
+                    commentColor = palette.comment, stringColor = palette.string, keywordColor = palette.keyword,
+                    commandColor = palette.tag, numberColor = palette.number
+                ) else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii),
                 decorationBox = { inner ->
                     Box {
