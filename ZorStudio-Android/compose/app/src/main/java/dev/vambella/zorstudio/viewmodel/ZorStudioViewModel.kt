@@ -113,19 +113,28 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun analyze() {
         val source = _state.value.editorText
-        val response = NativeZorEngine.analyze(source)
-        val issues = when {
-            response.startsWith("ERROR:") -> listOf(response.removePrefix("ERROR:"))
-            response.isBlank() -> emptyList()
-            else -> response.lines().filter { it.isNotBlank() }
+        _state.update { it.copy(isRunning = true, activeSection = StudioSection.TERMINAL) }
+        viewModelScope.launch(Dispatchers.Default) {
+            val response = NativeZorEngine.analyze(source)
+            val falloMotor = response.startsWith("ERROR:")
+            val issues = when {
+                falloMotor -> listOf(response.removePrefix("ERROR:"))
+                response.isBlank() -> emptyList()
+                else -> response.lines().filter { it.isNotBlank() }
+            }
+            _state.update { state ->
+                val encabezado = if (issues.isEmpty()) {
+                    TerminalLine("Análisis oficial de Zor: sin diagnósticos.")
+                } else {
+                    TerminalLine("Análisis oficial de Zor: ${issues.size} diagnóstico(s).", falloMotor)
+                }
+                state.copy(
+                    isRunning = false,
+                    diagnostics = issues,
+                    terminal = (state.terminal + encabezado + issues.map { TerminalLine(it, falloMotor) }).takeLast(300)
+                )
+            }
         }
-        _state.update { it.copy(diagnostics = issues, activeSection = StudioSection.TERMINAL) }
-        appendTerminal(
-            if (issues.isEmpty()) "Análisis oficial de Zor: sin diagnósticos."
-            else "Análisis oficial de Zor: ${issues.size} diagnóstico(s).",
-            issues.any { response.startsWith("ERROR:") }
-        )
-        issues.forEach { appendTerminal(it, response.startsWith("ERROR:")) }
     }
 
     fun executePreview() {
