@@ -302,34 +302,43 @@ private fun StudioNavigation(active: StudioSection, onSelect: (StudioSection) ->
         Triple(StudioSection.PREVIEW, Icons.Rounded.PlayArrow, "Vista"),
         Triple(StudioSection.SETTINGS, Icons.Rounded.Tune, "Ajustes")
     )
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
-            .background(Color(0xFF101015), CircleShape)
-            .border(1.dp, Color(0xFF26262F), CircleShape)
-            .padding(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        entries.forEach { (section, icon, label) ->
-            val selected = active == section ||
-                (active in listOf(StudioSection.SEARCH, StudioSection.VERSIONS, StudioSection.GIT, StudioSection.TERMINAL,
-                    StudioSection.SNIPPETS, StudioSection.AI, StudioSection.EXTENSIONS, StudioSection.THEMES, StudioSection.MORE) &&
-                    section == StudioSection.SETTINGS)
-            val itemWeight by animateFloatAsState(
-                targetValue = if (selected) 2.2f else 1f,
-                label = "navigation-item-width"
-            )
-            Row(
-                Modifier.weight(itemWeight).height(44.dp).clip(CircleShape)
-                    .background(if (selected) White else Color.Transparent)
-                    .clickable { onSelect(section) }.padding(horizontal = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(icon, null, tint = if (selected) Black else Dim, modifier = Modifier.size(21.dp))
-                if (selected) {
-                    Spacer(Modifier.width(7.dp))
-                    Text(label, color = Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    val secondarySections = setOf(
+        StudioSection.SEARCH, StudioSection.VERSIONS, StudioSection.GIT,
+        StudioSection.TERMINAL, StudioSection.SNIPPETS, StudioSection.AI,
+        StudioSection.EXTENSIONS, StudioSection.THEMES, StudioSection.MORE
+    )
+    Column(Modifier.fillMaxWidth().background(Panel)) {
+        HorizontalDivider(color = Line, thickness = 1.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            entries.forEach { (section, icon, label) ->
+                val selected = active == section || (active in secondarySections && section == StudioSection.SETTINGS)
+                Column(
+                    Modifier.weight(1f).clickable { onSelect(section) }.padding(vertical = 1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        Modifier.width(56.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) White else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = label,
+                            tint = if (selected) Black else Dim,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        label,
+                        color = if (selected) Foreground else Dim,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
@@ -339,8 +348,8 @@ private fun StudioNavigation(active: StudioSection, onSelect: (StudioSection) ->
 @Composable
 private fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
     )
 }
