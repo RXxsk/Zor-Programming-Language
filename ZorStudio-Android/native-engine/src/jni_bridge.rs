@@ -80,15 +80,16 @@ pub extern "system" fn Java_dev_vambella_zorstudio_runtime_NativeZorEngine_nativ
     let texto = catch_unwind(AssertUnwindSafe(|| {
         let fuente = match leer_fuente(&mut env, &entrada) {
             Ok(fuente) => fuente,
-            Err(error) => return format!("\0ERROR:{error}"),
+            Err(error) => return format!("0\nERROR:{error}"),
         };
         let resultado = ejecutar(&fuente);
+        let longitud_salida_utf16 = resultado.salida.encode_utf16().count();
         format!(
-            "{}\0{}",
+            "{longitud_salida_utf16}\n{}{}",
             resultado.salida,
             resultado.error.unwrap_or_default()
         )
     }))
-    .unwrap_or_else(|_| "\0ERROR: el runtime de Zor terminó inesperadamente".to_string());
+    .unwrap_or_else(|_| "0\nERROR: el runtime de Zor terminó inesperadamente".to_string());
     devolver_texto(&mut env, texto)
 }
