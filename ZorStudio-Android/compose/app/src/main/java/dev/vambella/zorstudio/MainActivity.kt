@@ -42,6 +42,8 @@ import dev.vambella.zorstudio.model.*
 import dev.vambella.zorstudio.syntax.ZorSyntaxTransformation
 import dev.vambella.zorstudio.ui.theme.ZorTheme
 import dev.vambella.zorstudio.viewmodel.ZorStudioViewModel
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Black = Color(0xFF000000)
 private val Panel = Color(0xFF0B0B0D)
@@ -92,6 +94,7 @@ private fun ZorStudioRoot() {
     val vm: ZorStudioViewModel = viewModel()
     val state by vm.state.collectAsState()
     val context = LocalContext.current
+    val uiPrefs = remember { context.getSharedPreferences("zor_studio_ui_v1", 0) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             val text = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
@@ -107,20 +110,34 @@ private fun ZorStudioRoot() {
     }
     var tabs by remember { mutableStateOf(listOf(state.activePath)) }
     var commitMessage by remember { mutableStateOf("") }
-    var commits by remember { mutableStateOf(emptyList<LocalCommit>()) }
-    var selectedPalette by remember { mutableStateOf(palettes.first()) }
-    var syntaxEnabled by remember { mutableStateOf(true) }
-    var autoCloseEnabled by remember { mutableStateOf(true) }
-    var lineNumbersEnabled by remember { mutableStateOf(true) }
-    var wrapEnabled by remember { mutableStateOf(false) }
-    var symbolBarEnabled by remember { mutableStateOf(true) }
-    var tabSize by remember { mutableIntStateOf(2) }
+    var commits by remember { mutableStateOf(readLocalCommits(uiPrefs)) }
+    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "Zor") } ?: palettes.first()) }
+    var syntaxEnabled by remember { mutableStateOf(uiPrefs.getBoolean("syntax", true)) }
+    var autoCloseEnabled by remember { mutableStateOf(uiPrefs.getBoolean("autoClose", true)) }
+    var lineNumbersEnabled by remember { mutableStateOf(uiPrefs.getBoolean("lineNumbers", true)) }
+    var wrapEnabled by remember { mutableStateOf(uiPrefs.getBoolean("wrap", false)) }
+    var symbolBarEnabled by remember { mutableStateOf(uiPrefs.getBoolean("symbolBar", true)) }
+    var tabSize by remember { mutableIntStateOf(uiPrefs.getInt("tabSize", 2)) }
     var commandPalette by remember { mutableStateOf(false) }
     var replaceText by remember { mutableStateOf("") }
     var createName by remember { mutableStateOf("") }
 
     LaunchedEffect(state.activePath) {
         if (state.activePath.isNotBlank() && state.activePath !in tabs) tabs = tabs + state.activePath
+    }
+    LaunchedEffect(selectedPalette.name, syntaxEnabled, autoCloseEnabled, lineNumbersEnabled, wrapEnabled, symbolBarEnabled, tabSize) {
+        uiPrefs.edit()
+            .putString("palette", selectedPalette.name)
+            .putBoolean("syntax", syntaxEnabled)
+            .putBoolean("autoClose", autoCloseEnabled)
+            .putBoolean("lineNumbers", lineNumbersEnabled)
+            .putBoolean("wrap", wrapEnabled)
+            .putBoolean("symbolBar", symbolBarEnabled)
+            .putInt("tabSize", tabSize)
+            .apply()
+    }
+    LaunchedEffect(commits) {
+        uiPrefs.edit().putString("commits", writeLocalCommits(commits)).apply()
     }
 
     val mainSections = listOf(StudioSection.HOME, StudioSection.EXPLORER, StudioSection.CODE, StudioSection.PREVIEW, StudioSection.SETTINGS)
@@ -869,4 +886,26 @@ private fun fileAccent(path: String): Color = when (path.substringAfterLast('.',
     "js" -> Color(0xFFFFD166)
     "py" -> Color(0xFFA5E075)
     else -> White
+}
+
+private fun readLocalCommits(prefs: android.content.SharedPreferences): List<LocalCommit> = runCatching {
+    val array = JSONArray(prefs.getString("commits", "[]") ?: "[]")
+    (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        val storedFiles = item.getJSONObject("files")
+        val files = storedFiles.keys().asSequence().map { path ->
+            ZorFileNode(path, storedFiles.getString(path))
+        }.toList()
+        LocalCommit(item.optString("message", "Sin mensaje"), files, item.optString("date", ""))
+    }
+}.getOrDefault(emptyList())
+
+private fun writeLocalCommits(commits: List<LocalCommit>): String {
+    val array = JSONArray()
+    commits.forEach { commit ->
+        val files = JSONObject()
+        commit.files.forEach { file -> files.put(file.path, file.content) }
+        array.put(JSONObject().put("message", commit.message).put("date", commit.date).put("files", files))
+    }
+    return array.toString()
 }
