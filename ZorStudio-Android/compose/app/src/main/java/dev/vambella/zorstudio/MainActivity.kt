@@ -6,6 +6,9 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,6 +91,20 @@ class MainActivity : ComponentActivity() {
 private fun ZorStudioRoot() {
     val vm: ZorStudioViewModel = viewModel()
     val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            val text = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
+            val name = uri.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "importado.zor"
+            vm.createFileWithContent(name, text)
+        }
+        if (uris.isNotEmpty()) vm.setSection(StudioSection.EXPLORER)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(state.editorText.toByteArray(Charsets.UTF_8)) }
+        }
+    }
     var tabs by remember { mutableStateOf(listOf(state.activePath)) }
     var commitMessage by remember { mutableStateOf("") }
     var commits by remember { mutableStateOf(emptyList<LocalCommit>()) }
@@ -124,7 +141,7 @@ private fun ZorStudioRoot() {
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (state.activeSection) {
-                        StudioSection.HOME -> HomeScreen(state, vm, selectedPalette, onTemplate = { name ->
+                        StudioSection.HOME -> HomeScreen(state, vm, selectedPalette, onImport = { importLauncher.launch(arrayOf("*/*")) }, onTemplate = { name ->
                             val code = templates[name] ?: return@HomeScreen
                             val existing = state.files.firstOrNull { it.path.substringAfterLast('/') == name }
                             if (existing != null) {
@@ -159,7 +176,8 @@ private fun ZorStudioRoot() {
                         StudioSection.SETTINGS, StudioSection.MORE -> SettingsScreen(
                             state, vm, tabSize, { tabSize = it },
                             onNavigate = vm::setSection,
-                            onShowAll = { vm.setSection(StudioSection.HOME) }
+                            onShowAll = { vm.setSection(StudioSection.HOME) },
+                            onExport = { exportLauncher.launch(state.activePath.substringAfterLast('/')) }
                         )
                     }
                 }
@@ -340,7 +358,7 @@ private fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: StudioPalette, onTemplate: (String) -> Unit) {
+private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: StudioPalette, onImport: () -> Unit, onTemplate: (String) -> Unit) {
     PageColumn {
         Column {
             Text("mi-proyecto", color = White, fontSize = 34.sp, fontFamily = Mono, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
@@ -366,7 +384,7 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: St
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickTile("Nuevo archivo", Icons.Rounded.Add, Modifier.weight(1f)) { vm.showCreateDialog(true) }
-            QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f)) { vm.setSection(StudioSection.EXPLORER) }
+            QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f), onImport)
         }
         SectionLabel("Plantillas")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -737,7 +755,7 @@ private fun ThemesScreen(selected: StudioPalette, onSelect: (StudioPalette) -> U
 @Composable
 private fun SettingsScreen(
     state: StudioUiState, vm: ZorStudioViewModel, tabSize: Int, onTabSize: (Int) -> Unit,
-    onNavigate: (StudioSection) -> Unit, onShowAll: () -> Unit
+    onNavigate: (StudioSection) -> Unit, onShowAll: () -> Unit, onExport: () -> Unit
 ) {
     PageColumn {
         PageHeading("Ajustes", "Herramientas y personalización")
@@ -774,7 +792,7 @@ private fun SettingsScreen(
         SectionLabel("Datos")
         StudioCard {
             SecondaryButton("Ver todas las pantallas", onShowAll, Modifier.fillMaxWidth())
-            SecondaryButton("Descargar archivo actual", { vm.runCommand("zorc compilar") }, Modifier.fillMaxWidth())
+            SecondaryButton("Descargar archivo actual", onExport, Modifier.fillMaxWidth())
             TextButton(onClick = { vm.showCreateDialog(true) }) { Text("Crear archivo", color = White) }
         }
         SectionLabel("Zor 1.1")
