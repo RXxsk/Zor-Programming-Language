@@ -253,6 +253,16 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
+    fun resetProject() {
+        undo.clear()
+        redo.clear()
+        prefs.edit().clear().apply()
+        _state.value = StudioUiState(darkTheme = true, fontSize = 13)
+        seedProject()
+        selectFile("src/principal.zor")
+        setSection(StudioSection.HOME)
+    }
+
     fun addPreviewConsoleMessage(text: String, error: Boolean = false) = appendTerminal(text, error)
 
     private fun appendTerminal(text: String, error: Boolean = false) =
