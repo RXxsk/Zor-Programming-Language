@@ -346,7 +346,7 @@ private fun StudioNavigation(active: StudioSection, onSelect: (StudioSection) ->
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
-                        Modifier.width(56.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().widthIn(max = 56.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
                             .background(if (selected) White else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
