@@ -182,16 +182,16 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         val argument = parts.getOrNull(1).orEmpty().trim()
         when {
             trimmed == "clear" -> _state.update { it.copy(terminal = emptyList()) }
-            trimmed == "zorc --version" -> appendTerminal("$ $trimmed\\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
+            trimmed == "zorc --version" -> appendTerminal("$ $trimmed\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
             trimmed == "zorc analizar" -> { appendTerminal("$ $trimmed"); analyze() }
             trimmed == "zorc compilar" -> compileCurrentToRust()
             trimmed == "zorc ejecutar" -> executePreview()
-            trimmed == "zorc nuevo" -> appendTerminal("$ $trimmed\\nUsa Explorador → Nuevo archivo para crear un documento.")
-            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\\nComandos: ls, cat, touch, open, rm, run, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
-            verb == "ls" -> appendTerminal("$ $trimmed\\n" + _state.value.files.joinToString("  ") { it.path })
+            trimmed == "zorc nuevo" -> appendTerminal("$ $trimmed\nUsa Explorador → Nuevo archivo para crear un documento.")
+            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\nComandos: ls, cat, touch, open, rm, run, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
+            verb == "ls" -> appendTerminal("$ $trimmed\n" + _state.value.files.joinToString("  ") { it.path })
             verb == "cat" -> {
                 val file = _state.value.files.firstOrNull { it.path == argument }
-                appendTerminal("$ $trimmed\\n" + (file?.content ?: "No existe: $argument"), file == null)
+                appendTerminal("$ $trimmed\n" + (file?.content ?: "No existe: $argument"), file == null)
             }
             verb == "touch" -> {
                 if (argument.isBlank()) appendTerminal("Indica un nombre de archivo.", true)
@@ -217,7 +217,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
                     executePreview()
                 } else appendTerminal("El runtime local de esta terminal ejecuta programas .zor.", true)
             }
-            else -> appendTerminal("$ $trimmed\\nComando no reconocido. Escribe help.", true)
+            else -> appendTerminal("$ $trimmed\nComando no reconocido. Escribe help.", true)
         }
     }
 
