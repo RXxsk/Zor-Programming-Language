@@ -28,7 +28,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadState(): StudioUiState {
         val json = prefs.getString("files", null) ?: return StudioUiState(
             darkTheme = prefs.getBoolean("dark", true),
-            fontSize = prefs.getInt("font_size", 14)
+            fontSize = prefs.getInt("font_size", 13)
         )
         return try {
             val obj = JSONObject(json)
