@@ -327,43 +327,30 @@ private fun StudioNavigation(active: StudioSection, onSelect: (StudioSection) ->
         Triple(StudioSection.PREVIEW, Icons.Rounded.PlayArrow, "Vista"),
         Triple(StudioSection.SETTINGS, Icons.Rounded.Tune, "Ajustes")
     )
-    val secondarySections = setOf(
-        StudioSection.SEARCH, StudioSection.VERSIONS, StudioSection.GIT,
-        StudioSection.TERMINAL, StudioSection.SNIPPETS, StudioSection.AI,
-        StudioSection.EXTENSIONS, StudioSection.THEMES, StudioSection.MORE
-    )
-    Column(Modifier.fillMaxWidth().background(Panel)) {
-        HorizontalDivider(color = Line, thickness = 1.dp)
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            entries.forEach { (section, icon, label) ->
-                val selected = active == section || (active in secondarySections && section == StudioSection.SETTINGS)
-                Column(
-                    Modifier.weight(1f).clickable { onSelect(section) }.padding(vertical = 1.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().widthIn(max = 56.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) White else Color.Transparent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            icon,
-                            contentDescription = label,
-                            tint = if (selected) Black else Dim,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        label,
-                        color = if (selected) Foreground else Dim,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            .background(Color(0xFF101015), CircleShape)
+            .border(1.dp, Color(0xFF26262F), CircleShape)
+            .padding(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        entries.forEach { (section, icon, label) ->
+            val selected = active == section ||
+                (active in listOf(StudioSection.SEARCH, StudioSection.VERSIONS, StudioSection.GIT, StudioSection.TERMINAL,
+                    StudioSection.SNIPPETS, StudioSection.AI, StudioSection.EXTENSIONS, StudioSection.THEMES, StudioSection.MORE) &&
+                    section == StudioSection.SETTINGS)
+            Row(
+                Modifier.weight(if (selected) 2.5f else 1f).height(46.dp)
+                    .background(if (selected) White else Color.Transparent, CircleShape)
+                    .clickable { onSelect(section) }.padding(horizontal = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(icon, null, tint = if (selected) Black else Dim, modifier = Modifier.size(21.dp))
+                if (selected) {
+                    Spacer(Modifier.width(7.dp))
+                    Text(label, color = Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
