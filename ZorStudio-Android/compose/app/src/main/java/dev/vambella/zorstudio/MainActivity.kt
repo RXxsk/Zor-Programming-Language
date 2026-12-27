@@ -182,7 +182,7 @@ private fun EditorScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         OutlinedButton(onClick = vm::analyze, modifier = Modifier.weight(1f)) { Icon(Icons.Rounded.BugReport, null); Text("Analizar") }
-        Button(onClick = vm::executePreview, modifier = Modifier.weight(1.2f)) { Icon(Icons.Rounded.PlayArrow, null); Text("Ejecutar · Preview") }
+        Button(onClick = vm::executePreview, modifier = Modifier.weight(1.2f)) { Icon(Icons.Rounded.PlayArrow, null); Text("Ejecutar Zor") }
     }
     Row(Modifier.weight(1f).fillMaxWidth().padding(12.dp).glassSurface(state.darkTheme, 16).padding(10.dp)) {
         val lineCount = state.editorText.count { it == '\n' } + 1
