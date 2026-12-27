@@ -35,7 +35,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             val files = obj.keys().asSequence().map { path -> ZorFileNode(path, obj.getString(path)) }.toList()
             StudioUiState(
                 darkTheme = prefs.getBoolean("dark", true),
-                fontSize = prefs.getInt("font_size", 14),
+                fontSize = prefs.getInt("font_size", 13),
                 files = files,
                 activePath = prefs.getString("active", "src/principal.zor") ?: "src/principal.zor",
                 editorText = files.firstOrNull { it.path == (prefs.getString("active", "src/principal.zor") ?: "") }?.content.orEmpty()
