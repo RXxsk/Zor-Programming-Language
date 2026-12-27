@@ -40,7 +40,7 @@ class ZorSyntaxTransformation(
                 (token.startsWith("#") && (language == "zor" || language == "py"))
             val style = when {
                 comment -> SpanStyle(color = commentColor, fontWeight = FontWeight.Normal)
-                token.startsWith("\\\"") || token.startsWith("'") || token.startsWith("`") -> SpanStyle(color = stringColor)
+                token.startsWith("\") || token.startsWith("'") || token.startsWith("`") -> SpanStyle(color = stringColor)
                 token.startsWith("<") && (language == "html" || language == "xml" || language == "svg") ->
                     SpanStyle(color = commandColor, fontWeight = FontWeight.SemiBold)
                 token in structural || token in commonKeywords -> SpanStyle(color = keywordColor, fontWeight = FontWeight.Bold)
