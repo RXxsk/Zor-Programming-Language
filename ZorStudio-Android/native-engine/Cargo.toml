@@ -18,4 +18,4 @@ zorc = { path = "../.." }
 unsafe_code = "forbid"
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.21.1"
+jni = { version = "0.21.1", default-features = false }
