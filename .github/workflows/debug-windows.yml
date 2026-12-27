@@ -1,6 +1,19 @@
 name: Zor Studio - Debug Windows
 
 on:
+  push:
+    branches:
+      - main
+      - feature/plan-desarrollo-zor
+    paths:
+      - "ZorStudio-Windows/**"
+      - ".github/workflows/debug-windows.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ZorStudio-Windows/**"
+      - ".github/workflows/debug-windows.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,12 +29,23 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ZorStudio-Windows
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ZorStudio-Windows/target
+          key: ${{ runner.os }}-cargo-zor-studio-windows-${{ hashFiles('ZorStudio-Windows/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-zor-studio-windows-
       - name: Run tests
         run: cargo test
       - name: Build Windows executable
@@ -32,9 +56,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "ZorStudio-Windows/target/release/zor-studio.exe" "dist/Zor-Studio-Windows-x64.exe"
+          $hash = (Get-FileHash "dist/Zor-Studio-Windows-x64.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  Zor-Studio-Windows-x64.exe" | Out-File -Encoding ascii "dist/Zor-Studio-Windows-x64.exe.sha256"
+          Write-Host "SHA256: $hash"
       - uses: actions/upload-artifact@v4
         with:
           name: zor-studio-windows
-          path: dist/Zor-Studio-Windows-x64.exe
+          path: |
+            dist/Zor-Studio-Windows-x64.exe
+            dist/Zor-Studio-Windows-x64.exe.sha256
           if-no-files-found: error
           retention-days: 30

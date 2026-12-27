@@ -1,6 +1,19 @@
 name: Zor Studio - Debug Linux
 
 on:
+  push:
+    branches:
+      - main
+      - feature/plan-desarrollo-zor
+    paths:
+      - "ZorStudio-Linux/**"
+      - ".github/workflows/debug-linux.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ZorStudio-Linux/**"
+      - ".github/workflows/debug-linux.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,12 +26,23 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ZorStudio-Linux
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ZorStudio-Linux/target
+          key: ${{ runner.os }}-cargo-zor-studio-linux-${{ hashFiles('ZorStudio-Linux/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-zor-studio-linux-
       - name: Install Linux build dependencies
         working-directory: .
         run: |

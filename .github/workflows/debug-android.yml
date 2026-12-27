@@ -3,10 +3,18 @@ name: Zor Studio - Android Quality Pipeline
 on:
   push:
     branches:
+      - main
+      - feature/plan-desarrollo-zor
       - feature/zor-studio-app
+    paths:
+      - "ZorStudio-Android/**"
+      - ".github/workflows/debug-android.yml"
   pull_request:
     branches:
       - main
+    paths:
+      - "ZorStudio-Android/**"
+      - ".github/workflows/debug-android.yml"
   workflow_dispatch:
 
 permissions:

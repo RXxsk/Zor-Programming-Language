@@ -53,7 +53,7 @@ jobs:
             printf '%s' "$(jq -r .head_sha <<< "$data")"
           }
           W_SHA="$(check_run "$WINDOWS_RUN" "Zor Studio - Debug Windows")"
-          A_SHA="$(check_run "$ANDROID_RUN" "Zor Studio - Debug Android")"
+          A_SHA="$(check_run "$ANDROID_RUN" "Zor Studio - Android Quality Pipeline")"
           L_SHA="$(check_run "$LINUX_RUN" "Zor Studio - Debug Linux")"
           [[ "$W_SHA" == "$A_SHA" && "$A_SHA" == "$L_SHA" ]] || { echo "::error::Debug artifacts are from different commits."; exit 1; }
           echo "RELEASE_SHA=$W_SHA" >> "$GITHUB_ENV"
@@ -65,7 +65,7 @@ jobs:
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
-          name: zor-studio-android
+          name: zor-studio-android-debug
           path: dist/android
           run-id: ${{ inputs.android_run_id }}
           github-token: ${{ github.token }}
@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s dist/windows/Zor-Studio-Windows-x64.exe
-          test -s dist/android/Zor-Studio-Android-arm64-debug.apk
+          test -s dist/android/Zor-Studio-Android-universal-debug.apk
           test -s dist/linux/Zor-Studio-Linux-x86_64.tar.gz
       - name: Publish one GitHub Release with all platforms
         env:
@@ -90,7 +90,7 @@ jobs:
           TAG="v$VERSION"
           gh release create "$TAG" \
             dist/windows/Zor-Studio-Windows-x64.exe \
-            dist/android/Zor-Studio-Android-arm64-debug.apk \
+            dist/android/Zor-Studio-Android-universal-debug.apk \
             dist/linux/Zor-Studio-Linux-x86_64.tar.gz \
             --repo "${{ github.repository }}" \
             --title "Zor Studio $TAG" \
