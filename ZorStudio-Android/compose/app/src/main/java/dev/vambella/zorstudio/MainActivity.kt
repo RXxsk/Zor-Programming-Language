@@ -803,12 +803,14 @@ private fun buildPreviewDocument(files: List<ZorFileNode>, activePath: String): 
 @Composable
 private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var command by remember { mutableStateOf("") }
+    var jsRunner by remember { mutableStateOf<WebView?>(null) }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("CONSOLE", color = Dim, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Terminal", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Zor terminal · ejecución local", color = Dim, fontSize = 11.sp)
+                Text("Zor y JavaScript · ejecución local", color = Dim, fontSize = 11.sp)
             }
             IconButton(onClick = { vm.runCommand("clear") }) { Icon(Icons.Rounded.DeleteSweep, "Limpiar", tint = White) }
         }
@@ -823,10 +825,58 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 Text("›", color = White, fontSize = 20.sp)
                 BasicTextField(command, { command = it }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp),
                     textStyle = TextStyle(color = White, fontFamily = Mono, fontSize = 12.sp),
-                    decorationBox = { inner -> Box { if (command.isEmpty()) Text("run principal.zor", color = Dim, fontSize = 12.sp); inner() } })
-                IconButton(onClick = { vm.runCommand(command); command = "" }) { Icon(Icons.Rounded.Send, "Enviar", tint = White) }
+                    decorationBox = { inner -> Box { if (command.isEmpty()) Text("run app.js", color = Dim, fontSize = 12.sp); inner() } })
+                IconButton(onClick = {
+                    val submitted = command.trim()
+                    val parts = submitted.split(Regex("\\s+"), limit = 2)
+                    val requestedPath = parts.getOrNull(1).orEmpty().trim()
+                    val target = state.files.firstOrNull {
+                        it.path == requestedPath || it.path.substringAfterLast('/') == requestedPath
+                    }
+                    if (parts.firstOrNull() == "run" && target?.path?.endsWith(".js", ignoreCase = true) == true) {
+                        vm.addPreviewConsoleMessage("> run ${target.path}")
+                        val runner = jsRunner
+                        if (runner == null) {
+                            vm.addPreviewConsoleMessage("El motor JavaScript local todavía no está listo.", true)
+                        } else {
+                            runner.tag = target.content
+                            runner.loadDataWithBaseURL(null, "<html><head></head><body></body></html>", "text/html", "UTF-8", null)
+                        }
+                    } else {
+                        vm.runCommand(submitted)
+                    }
+                    command = ""
+                }) { Icon(Icons.Rounded.Send, "Enviar", tint = White) }
             }
         }
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                            vm.addPreviewConsoleMessage(
+                                "[JS ${message.messageLevel().name}] ${message.message()} (${message.sourceId()}:${message.lineNumber()})",
+                                message.messageLevel() == ConsoleMessage.MessageLevel.ERROR
+                            )
+                            return true
+                        }
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            val source = view.tag as? String ?: return
+                            view.tag = null
+                            view.evaluateJavascript("(0, eval)(${JSONObject.quote(source)})", null)
+                        }
+                    }
+                    jsRunner = this
+                }
+            },
+            modifier = Modifier.size(1.dp)
+        )
     }
 }
 
