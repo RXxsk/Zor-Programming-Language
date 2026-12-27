@@ -233,25 +233,23 @@ private fun StudioHeader(state: StudioUiState, onSearch: () -> Unit, onRun: () -
         else -> "Ajustes"
     }
     Row(
-        Modifier.fillMaxWidth().height(66.dp).background(Black).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(68.dp).background(Black).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (showBack) {
-            IconButton(onClick = onBack) { Icon(Icons.Rounded.ChevronRight, "Volver", tint = White) }
-        } else {
-            Box(Modifier.size(30.dp).background(White, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Text("Z", color = Black, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.ArrowBack, "Volver", tint = White)
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(if (showBack) title else "ZOR STUDIO", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("mi-proyecto en main", color = Dim, fontSize = 10.sp)
+            Text(title, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("mi-proyecto en main", color = Dim, fontSize = 11.sp)
         }
-        IconButton(onClick = onSearch, modifier = Modifier.size(40.dp).background(Raised, CircleShape)) {
-            Icon(Icons.Rounded.Search, "Buscar", tint = Foreground)
+        IconButton(onClick = onSearch, modifier = Modifier.size(42.dp).background(Raised, CircleShape)) {
+            Icon(Icons.Rounded.Search, "Paleta de comandos", tint = Foreground)
         }
-        IconButton(onClick = onRun, modifier = Modifier.size(40.dp).background(White, CircleShape)) {
+        IconButton(onClick = onRun, modifier = Modifier.size(42.dp).background(White, CircleShape)) {
             Icon(Icons.Rounded.PlayArrow, "Ejecutar", tint = Black)
         }
     }
