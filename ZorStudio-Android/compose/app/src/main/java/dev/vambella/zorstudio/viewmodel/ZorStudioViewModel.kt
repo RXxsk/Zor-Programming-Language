@@ -171,13 +171,13 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         if (trimmed.isEmpty()) return
         when (trimmed) {
             "clear" -> _state.update { it.copy(terminal = emptyList()) }
-            "zorc --version" -> appendTerminal("$ $trimmed\\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
+            "zorc --version" -> appendTerminal("$ $trimmed\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
             "zorc analizar" -> { appendTerminal("$ $trimmed"); analyze() }
             "zorc compilar" -> { appendTerminal("$ $trimmed"); compileCurrentToRust() }
             "zorc ejecutar" -> { appendTerminal("$ $trimmed"); executePreview() }
-            "zorc nuevo" -> appendTerminal("$ $trimmed\\nUsa Explorador → Nuevo archivo para crear un documento.")
-            "help", "ayuda" -> appendTerminal("$ $trimmed\\nComandos: ayuda, clear, zorc --version, zorc nuevo, zorc analizar, zorc compilar, zorc ejecutar")
-            else -> appendTerminal("$ $trimmed\\nComando no reconocido. Escribe ayuda.", true)
+            "zorc nuevo" -> appendTerminal("$ $trimmed\nUsa Explorador → Nuevo archivo para crear un documento.")
+            "help", "ayuda" -> appendTerminal("$ $trimmed\nComandos: ayuda, clear, zorc --version, zorc nuevo, zorc analizar, zorc compilar, zorc ejecutar")
+            else -> appendTerminal("$ $trimmed\nComando no reconocido. Escribe ayuda.", true)
         }
     }
 
