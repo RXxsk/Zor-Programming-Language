@@ -550,6 +550,10 @@ private fun EditorScreen(
         vm.updateEditor(nextText)
     }
 
+    val cursorOffset = editorValue.selection.start.coerceIn(0, editorValue.text.length)
+    val cursorPrefix = editorValue.text.substring(0, cursorOffset)
+    val cursorLine = cursorPrefix.count { it == '\n' } + 1
+    val cursorColumn = cursorPrefix.substringAfterLast('\n').length + 1
     Column(Modifier.fillMaxSize().background(Black)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Panel).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -640,7 +644,7 @@ private fun EditorScreen(
         Row(Modifier.fillMaxWidth().background(palette.accent).padding(horizontal = 12.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("⎇ main", color = Black, fontSize = 10.sp)
-            Text("${state.editorText.count { it == '\n' } + 1} líneas", color = Black, fontSize = 10.sp)
+            Text("Lín $cursorLine, Col $cursorColumn", color = Black, fontSize = 10.sp)
             Text("UTF-8", color = Black, fontSize = 10.sp)
             Text(state.activePath.substringAfterLast('.').uppercase(), color = Black, fontSize = 10.sp)
         }
