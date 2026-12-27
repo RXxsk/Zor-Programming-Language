@@ -893,6 +893,8 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         AndroidView(
             factory = { context ->
                 WebView(context).apply {
+                    alpha = 0f
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.allowFileAccess = false
