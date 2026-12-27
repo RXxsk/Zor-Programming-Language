@@ -195,15 +195,21 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             trimmed == "zorc compilar" -> compileCurrentToRust()
             trimmed == "zorc ejecutar" -> executePreview()
             trimmed == "zorc nuevo" -> appendTerminal("$ $trimmed\nUsa Explorador → Nuevo archivo para crear un documento.")
-            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\nComandos: ls, cat, touch, open, rm, run, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
+            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\nComandos: ls, cat, touch, open, rm, run archivo.js|archivo.html|archivo.zor, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
             verb == "ls" -> appendTerminal("$ $trimmed\n" + _state.value.files.joinToString("  ") { it.path })
             verb == "cat" -> {
                 val file = _state.value.files.firstOrNull { it.path == argument }
                 appendTerminal("$ $trimmed\n" + (file?.content ?: "No existe: $argument"), file == null)
             }
             verb == "touch" -> {
+                val path = if (argument.contains('/')) argument else "src/$argument"
                 if (argument.isBlank()) appendTerminal("Indica un nombre de archivo.", true)
-                else createFileWithContent(argument, "")
+                else if (_state.value.files.any { it.path == path }) appendTerminal("Ya existe: $path", true)
+                else {
+                    _state.update { it.copy(files = it.files + ZorFileNode(path, "")) }
+                    persist()
+                    appendTerminal("Creado: $path")
+                }
             }
             verb == "open" -> {
                 val file = _state.value.files.firstOrNull { it.path == argument }
