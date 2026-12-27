@@ -77,7 +77,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     fun createFile() {
         val raw = _state.value.newFileName.trim().removePrefix("/")
         if (raw.isBlank()) return
-        val path = (if (raw.contains('/')) raw else "src/$raw").let { if (it.endsWith(".zor")) it else "$it.zor" }
+        val path = (if (raw.contains('/')) raw else "src/$raw").let { candidate -> if (candidate.substringAfterLast('/').contains('.')) candidate else "$candidate.zor" }
         if (_state.value.files.any { it.path == path }) {
             appendTerminal("Ya existe un archivo con esa ruta.", true)
             return
