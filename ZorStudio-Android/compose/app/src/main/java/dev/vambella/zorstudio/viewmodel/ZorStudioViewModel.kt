@@ -177,16 +177,66 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     fun runCommand(command: String) {
         val trimmed = command.trim()
         if (trimmed.isEmpty()) return
-        when (trimmed) {
-            "clear" -> _state.update { it.copy(terminal = emptyList()) }
-            "zorc --version" -> appendTerminal("$ $trimmed\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
-            "zorc analizar" -> { appendTerminal("$ $trimmed"); analyze() }
-            "zorc compilar" -> compileCurrentToRust()
-            "zorc ejecutar" -> executePreview()
-            "zorc nuevo" -> appendTerminal("$ $trimmed\nUsa Explorador → Nuevo archivo para crear un documento.")
-            "help", "ayuda" -> appendTerminal("$ $trimmed\nComandos: ayuda, clear, zorc --version, zorc nuevo, zorc analizar, zorc compilar, zorc ejecutar")
-            else -> appendTerminal("$ $trimmed\nComando no reconocido. Escribe ayuda.", true)
+        val parts = trimmed.split(Regex("\\s+"), limit = 2)
+        val verb = parts.first()
+        val argument = parts.getOrNull(1).orEmpty().trim()
+        when {
+            trimmed == "clear" -> _state.update { it.copy(terminal = emptyList()) }
+            trimmed == "zorc --version" -> appendTerminal("$ $trimmed\\n${NativeZorEngine.version()}", !NativeZorEngine.isAvailable())
+            trimmed == "zorc analizar" -> { appendTerminal("$ $trimmed"); analyze() }
+            trimmed == "zorc compilar" -> compileCurrentToRust()
+            trimmed == "zorc ejecutar" -> executePreview()
+            trimmed == "zorc nuevo" -> appendTerminal("$ $trimmed\\nUsa Explorador → Nuevo archivo para crear un documento.")
+            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\\nComandos: ls, cat, touch, open, rm, run, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
+            verb == "ls" -> appendTerminal("$ $trimmed\\n" + _state.value.files.joinToString("  ") { it.path })
+            verb == "cat" -> {
+                val file = _state.value.files.firstOrNull { it.path == argument }
+                appendTerminal("$ $trimmed\\n" + (file?.content ?: "No existe: $argument"), file == null)
+            }
+            verb == "touch" -> {
+                if (argument.isBlank()) appendTerminal("Indica un nombre de archivo.", true)
+                else createFileWithContent(argument, "")
+            }
+            verb == "open" -> {
+                val file = _state.value.files.firstOrNull { it.path == argument }
+                if (file == null) appendTerminal("No existe: $argument", true)
+                else {
+                    _state.update { it.copy(activePath = file.path, editorText = file.content, activeSection = StudioSection.CODE) }
+                    persist()
+                }
+            }
+            verb == "rm" -> {
+                if (_state.value.files.none { it.path == argument }) appendTerminal("No existe: $argument", true)
+                else deleteFile(argument)
+            }
+            verb == "run" -> {
+                val file = _state.value.files.firstOrNull { it.path == argument }
+                if (file == null) appendTerminal("No existe: $argument", true)
+                else if (file.path.endsWith(".zor")) {
+                    _state.update { it.copy(activePath = file.path, editorText = file.content) }
+                    executePreview()
+                } else appendTerminal("El runtime local de esta terminal ejecuta programas .zor.", true)
+            }
+            else -> appendTerminal("$ $trimmed\\nComando no reconocido. Escribe help.", true)
         }
+    }
+
+    fun createFileWithContent(name: String, content: String) {
+        val raw = name.trim().removePrefix("/")
+        if (raw.isBlank()) return
+        val path = (if (raw.contains('/')) raw else "src/$raw")
+        val normalized = if (path.substringAfterLast('/').contains('.')) path else "$path.zor"
+        if (_state.value.files.any { it.path == normalized }) {
+            appendTerminal("Ya existe un archivo con esa ruta.", true)
+            return
+        }
+        _state.update { it.copy(files = it.files + ZorFileNode(normalized, content), activePath = normalized, editorText = content) }
+        persist()
+    }
+
+    fun restoreFiles(files: List<ZorFileNode>) {
+        _state.update { it.copy(files = files, activePath = files.firstOrNull()?.path.orEmpty(), editorText = files.firstOrNull()?.content.orEmpty()) }
+        persist()
     }
 
     private fun appendTerminal(text: String, error: Boolean = false) =
