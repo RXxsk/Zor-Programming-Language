@@ -29,5 +29,7 @@ data class StudioUiState(
 
 enum class StudioSection(val label: String) {
     HOME("Inicio"), EXPLORER("Archivos"), CODE("Editor"),
-    TERMINAL("Terminal"), MORE("Más"), AI("IA"), GIT("Git")
+    TERMINAL("Terminal"), MORE("Más"), AI("IA"), GIT("Git"),
+    SEARCH("Buscar"), VERSIONS("Versiones"), PREVIEW("Vista previa"),
+    SNIPPETS("Snippets"), EXTENSIONS("Extensiones"), THEMES("Temas"), SETTINGS("Ajustes")
 }

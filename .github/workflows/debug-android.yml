@@ -1,4 +1,5 @@
 name: Zor Studio - Android Quality Pipeline
+# The HTML-reference Compose branch is validated with the same native-engine APK checks.
 
 on:
   push:
@@ -8,6 +9,7 @@ on:
       - feature/zor-studio-app
       - feature/android-local-zor-engine
       - feature/android-professional-amoled-ui
+      - feature/android-compose-html-reference
     paths:
       - "ZorStudio-Android/**"
       - ".github/workflows/debug-android.yml"
