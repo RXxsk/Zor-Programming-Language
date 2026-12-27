@@ -1,6 +1,7 @@
 package dev.vambella.zorstudio
 
 import android.os.Bundle
+import android.view.WindowManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -8,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +40,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.vambella.zorstudio.model.*
 import dev.vambella.zorstudio.syntax.ZorSyntaxTransformation
@@ -85,7 +91,22 @@ private val snippets = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        hideSystemNavigation()
         setContent { ZorStudioRoot() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemNavigation()
+    }
+
+    private fun hideSystemNavigation() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.navigationBars())
+        }
     }
 }
 
@@ -148,7 +169,7 @@ private fun ZorStudioRoot() {
 
     ZorTheme(true) {
         Surface(Modifier.fillMaxSize(), color = Black) {
-            Column(Modifier.fillMaxSize().background(Black).statusBarsPadding()) {
+            Column(Modifier.fillMaxSize().background(Black).statusBarsPadding().imePadding()) {
                 StudioHeader(
                     state = state,
                     onSearch = { commandPalette = true },
@@ -282,29 +303,33 @@ private fun StudioNavigation(active: StudioSection, onSelect: (StudioSection) ->
         Triple(StudioSection.SETTINGS, Icons.Rounded.Tune, "Ajustes")
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
             .background(Color(0xFF101015), CircleShape)
             .border(1.dp, Color(0xFF26262F), CircleShape)
             .padding(5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         entries.forEach { (section, icon, label) ->
             val selected = active == section ||
                 (active in listOf(StudioSection.SEARCH, StudioSection.VERSIONS, StudioSection.GIT, StudioSection.TERMINAL,
                     StudioSection.SNIPPETS, StudioSection.AI, StudioSection.EXTENSIONS, StudioSection.THEMES, StudioSection.MORE) &&
                     section == StudioSection.SETTINGS)
+            val itemWeight by animateFloatAsState(
+                targetValue = if (selected) 2.2f else 1f,
+                label = "navigation-item-width"
+            )
             Row(
-                Modifier.weight(if (selected) 2.5f else 1f).height(46.dp)
-                    .background(if (selected) White else Color.Transparent, CircleShape)
-                    .clickable { onSelect(section) }.padding(horizontal = 7.dp),
+                Modifier.weight(itemWeight).height(44.dp).clip(CircleShape)
+                    .background(if (selected) White else Color.Transparent)
+                    .clickable { onSelect(section) }.padding(horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(icon, null, tint = if (selected) Black else Dim, modifier = Modifier.size(21.dp))
                 if (selected) {
                     Spacer(Modifier.width(7.dp))
-                    Text(label, color = Black, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(label, color = Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }
