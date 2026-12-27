@@ -117,7 +117,7 @@ private fun ZorStudioRoot() {
             Column(Modifier.fillMaxSize().background(Black).statusBarsPadding()) {
                 StudioHeader(
                     state = state,
-                    onSearch = { vm.setSection(StudioSection.SEARCH) },
+                    onSearch = { commandPalette = true },
                     onRun = { vm.setSection(StudioSection.PREVIEW) },
                     onBack = { vm.setSection(StudioSection.SETTINGS) },
                     showBack = !isMain
@@ -479,7 +479,7 @@ private fun EditorScreen(
             }
         }
         Text("mi-proyecto  ›  ${state.activePath}", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-        Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 2.dp).horizontalScroll(rememberScrollState())) {
+        Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 2.dp)) {
             if (lineNumbersEnabled && !wrapEnabled) {
                 Column(Modifier.background(Black).padding(start = 8.dp, end = 9.dp, top = 10.dp), horizontalAlignment = Alignment.End) {
                     repeat((state.editorText.count { it == '\n' } + 1).coerceAtMost(500)) { line ->
@@ -501,7 +501,7 @@ private fun EditorScreen(
                     previous = next
                     vm.updateEditor(next)
                 },
-                modifier = Modifier.fillMaxSize().background(Black).padding(10.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight().background(Black).padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
                 visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii),
@@ -580,7 +580,9 @@ private fun VersionsScreen(
     state: StudioUiState, vm: ZorStudioViewModel, message: String, onMessage: (String) -> Unit,
     commits: List<LocalCommit>, onCommits: (List<LocalCommit>) -> Unit
 ) {
-    val changed = state.files.map { it.path }
+    val baseline = commits.firstOrNull()?.files.orEmpty()
+    val changed = state.files.filter { file -> baseline.none { it.path == file.path && it.content == file.content } }
+    val deleted = baseline.filter { old -> state.files.none { it.path == old.path } }
     PageColumn {
         PageHeading("Versiones", "Historial local (no es Git real)")
         OutlinedTextField(message, onMessage, Modifier.fillMaxWidth(), placeholder = { Text("Mensaje del commit") }, singleLine = true)
@@ -591,12 +593,13 @@ private fun VersionsScreen(
             }
         }, Modifier.fillMaxWidth())
         SectionLabel("Cambios")
-        state.files.forEach { file ->
+        (changed.map { it.name to "Modificado / nuevo" } + deleted.map { it.name to "Borrado" }).forEach { (name, status) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(file.name, color = White, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Text("Actual", color = Dim, fontSize = 10.sp)
+                Text(name, color = White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text(status, color = Dim, fontSize = 10.sp)
             }
         }
+        if (changed.isEmpty() && deleted.isEmpty()) Text("Sin cambios", color = Dim, fontSize = 11.sp)
         SectionLabel("Commits")
         if (commits.isEmpty()) Text("Aún no hay commits.", color = Dim, fontSize = 11.sp)
         commits.forEachIndexed { index, commit ->
