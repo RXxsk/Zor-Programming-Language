@@ -136,5 +136,8 @@ mod tests {
 }
 
 
+// Las exportaciones JNI requieren atributos de símbolo externos. La excepción
+// se limita a esta frontera ABI; el resto del crate conserva `unsafe_code = deny`.
 #[cfg(target_os = "android")]
+#[allow(unsafe_code)]
 mod jni_bridge;
