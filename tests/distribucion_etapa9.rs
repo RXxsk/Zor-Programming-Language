@@ -40,7 +40,11 @@ fn fuente_minima(base: &Path) -> PathBuf {
 }
 
 fn nombre_binario_instalado() -> &'static str {
-    if cfg!(windows) { "zorc.exe" } else { "zorc" }
+    if cfg!(windows) {
+        "zorc.exe"
+    } else {
+        "zorc"
+    }
 }
 
 fn opciones(fuente: &Path, salida: &Path, semilla: Option<String>) -> OpcionesEmpaquetado {
@@ -258,6 +262,9 @@ fn cli_distribuir_verificar_e_instalar() {
         .output()
         .expect("instalar por CLI");
     assert!(salida.status.success(), "{salida:?}");
-    assert!(destino.join("bin").join(nombre_binario_instalado()).is_file());
+    assert!(destino
+        .join("bin")
+        .join(nombre_binario_instalado())
+        .is_file());
     let _ = fs::remove_dir_all(&base);
 }
