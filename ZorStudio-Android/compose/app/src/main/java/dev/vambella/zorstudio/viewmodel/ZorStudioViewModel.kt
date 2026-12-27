@@ -247,6 +247,8 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
+    fun addPreviewConsoleMessage(text: String, error: Boolean = false) = appendTerminal(text, error)
+
     private fun appendTerminal(text: String, error: Boolean = false) =
         _state.update { it.copy(terminal = (it.terminal + TerminalLine(text, error)).takeLast(300)) }
 
