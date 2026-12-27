@@ -27,12 +27,12 @@ class ZorSyntaxTransformation(
             "obtener_web", "enviar_web", "esperar"
         )
         val operators = setOf("es", "mayor", "menor", "que", "y", "o", "verdadero", "falso", "nulo")
-        val regex = Regex("""#[^\\n]*|"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|[A-Za-z_][A-Za-z0-9_]*|\\b\\d+(?:\\.\\d+)?\\b""")
+        val regex = Regex("""#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_][A-Za-z0-9_]*|\b\d+(?:\.\d+)?\b""")
         regex.findAll(source).forEach { match ->
             val token = match.value
             val style = when {
                 token.startsWith("#") -> SpanStyle(color = commentColor, fontWeight = FontWeight.Normal)
-                token.startsWith("\\\"") || token.startsWith("'") -> SpanStyle(color = stringColor)
+                token.startsWith("\"") || token.startsWith("'") -> SpanStyle(color = stringColor)
                 token in structural -> SpanStyle(color = keywordColor, fontWeight = FontWeight.Bold)
                 token in commands -> SpanStyle(color = commandColor, fontWeight = FontWeight.SemiBold)
                 token in operators || token.firstOrNull()?.isDigit() == true -> SpanStyle(color = numberColor)
