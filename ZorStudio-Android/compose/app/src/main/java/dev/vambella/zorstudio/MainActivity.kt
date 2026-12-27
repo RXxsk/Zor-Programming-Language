@@ -650,7 +650,7 @@ private fun PreviewScreen(state: StudioUiState) {
                 val html = htmlFile?.content ?: "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
                 webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
             },
-            modifier = Modifier.fillMaxSize().background(White, RoundedCornerShape(10.dp))
+            modifier = Modifier.weight(1f).fillMaxWidth().background(White, RoundedCornerShape(10.dp))
             )
         }
         Text("Vista local · sin publicar · actualización $refresh", color = Dim, fontSize = 10.sp)
@@ -662,8 +662,11 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var command by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PageHeading("Terminal", "Zor terminal · ejecución local", "CONSOLE")
-            Spacer(Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("CONSOLE", color = Dim, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Terminal", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Zor terminal · ejecución local", color = Dim, fontSize = 11.sp)
+            }
             IconButton(onClick = { vm.runCommand("clear") }) { Icon(Icons.Rounded.DeleteSweep, "Limpiar", tint = White) }
         }
         Column(Modifier.weight(1f).fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(10.dp)) {
