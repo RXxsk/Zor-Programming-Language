@@ -26,12 +26,16 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadState(): StudioUiState {
-        val json = prefs.getString("files", null) ?: return StudioUiState()
+        val json = prefs.getString("files", null) ?: return StudioUiState(
+            darkTheme = prefs.getBoolean("dark", true),
+            fontSize = prefs.getInt("font_size", 14)
+        )
         return try {
             val obj = JSONObject(json)
             val files = obj.keys().asSequence().map { path -> ZorFileNode(path, obj.getString(path)) }.toList()
             StudioUiState(
                 darkTheme = prefs.getBoolean("dark", true),
+                fontSize = prefs.getInt("font_size", 14),
                 files = files,
                 activePath = prefs.getString("active", "src/principal.zor") ?: "src/principal.zor",
                 editorText = files.firstOrNull { it.path == (prefs.getString("active", "src/principal.zor") ?: "") }?.content.orEmpty()
@@ -44,6 +48,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         _state.value.files.forEach { obj.put(it.path, it.content) }
         prefs.edit().putString("files", obj.toString())
             .putBoolean("dark", _state.value.darkTheme)
+            .putInt("font_size", _state.value.fontSize)
             .putString("active", _state.value.activePath).apply()
     }
 
@@ -61,7 +66,10 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSection(section: StudioSection) = _state.update { it.copy(activeSection = section) }
     fun toggleTheme() { _state.update { it.copy(darkTheme = !it.darkTheme) }; persist() }
-    fun setFontSize(size: Int) = _state.update { it.copy(fontSize = size.coerceIn(11, 24)) }
+    fun setFontSize(size: Int) {
+        _state.update { it.copy(fontSize = size.coerceIn(10, 22)) }
+        persist()
+    }
     fun setSearch(value: String) = _state.update { it.copy(search = value) }
     fun showCreateDialog(show: Boolean) = _state.update { it.copy(showNewFileDialog = show, newFileName = if (show) it.newFileName else "") }
     fun setNewFileName(value: String) = _state.update { it.copy(newFileName = value) }
