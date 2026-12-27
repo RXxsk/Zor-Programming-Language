@@ -192,5 +192,21 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     private fun appendTerminal(text: String, error: Boolean = false) =
         _state.update { it.copy(terminal = (it.terminal + TerminalLine(text, error)).takeLast(300)) }
 
+    fun deleteFile(path: String) {
+        val remaining = _state.value.files.filterNot { it.path == path }
+        val nextPath = if (_state.value.activePath == path) remaining.firstOrNull()?.path.orEmpty() else _state.value.activePath
+        _state.update { it.copy(files = remaining, activePath = nextPath, editorText = remaining.firstOrNull { file -> file.path == nextPath }?.content.orEmpty()) }
+        persist()
+    }
+
+    fun replaceInFiles(query: String, replacement: String) {
+        if (query.isEmpty()) return
+        _state.update { current ->
+            current.copy(files = current.files.map { file -> file.copy(content = file.content.replace(query, replacement)) },
+                editorText = current.editorText.replace(query, replacement))
+        }
+        persist()
+    }
+
     fun gitChanges(): List<GitChange> = _state.value.files.map { GitChange(it.path, "Almacenamiento local · sin Git conectado") }
 }
