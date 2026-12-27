@@ -126,9 +126,14 @@ private fun ZorStudioRoot() {
                     when (state.activeSection) {
                         StudioSection.HOME -> HomeScreen(state, vm, selectedPalette, onTemplate = { name ->
                             val code = templates[name] ?: return@HomeScreen
-                            if (state.files.none { it.path == name }) vm.setNewFileName(name)
+                            val existing = state.files.firstOrNull { it.path.substringAfterLast('/') == name }
+                            if (existing != null) {
+                                vm.selectFile(existing.path)
+                                vm.updateEditor(code)
+                            } else {
+                                vm.createFileWithContent(name, code)
+                            }
                             vm.setSection(StudioSection.CODE)
-                            if (state.activePath.isNotBlank()) vm.updateEditor(code)
                         })
                         StudioSection.EXPLORER -> ExplorerScreen(state, vm, createName, { createName = it })
                         StudioSection.CODE -> EditorScreen(
@@ -598,9 +603,7 @@ private fun VersionsScreen(
             StudioCard {
                 Text(commit.message, color = White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text(commit.date, color = Dim, fontSize = 10.sp)
-                SecondaryButton("Restaurar", {
-                    commit.files.forEach { file -> vm.selectFile(file.path) }
-                })
+                SecondaryButton("Restaurar", { vm.restoreFiles(commit.files) })
             }
         }
     }
