@@ -11,8 +11,5 @@ fn hola_mundo_sigue_el_ejemplo_canonico() {
     let ruta = Path::new("ejemplos/hola_mundo.zor");
     let contenido = fs::read_to_string(ruta).expect("leer ejemplos/hola_mundo.zor");
     let contenido_normalizado = contenido.replace("\r\n", "\n");
-    assert_eq!(
-        contenido_normalizado,
-        "mostrar \"Hola, mundo desde Zor\"\n"
-    );
+    assert_eq!(contenido_normalizado, "mostrar \"Hola, mundo desde Zor\"\n");
 }
