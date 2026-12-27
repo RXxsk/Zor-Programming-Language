@@ -116,6 +116,7 @@ private fun FloatingNavigation(active: StudioSection, onSelect: (StudioSection) 
         Triple(StudioSection.CODE, Icons.Rounded.Code, "Editor"),
         Triple(StudioSection.TERMINAL, Icons.Rounded.Terminal, "Terminal"),
         Triple(StudioSection.GIT, Icons.Rounded.AccountTree, "Git"),
+        Triple(StudioSection.AI, Icons.Rounded.AutoAwesome, "IA"),
         Triple(StudioSection.MORE, Icons.Rounded.Tune, "Más")
     )
     Row(
