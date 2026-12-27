@@ -2,7 +2,7 @@
 //!
 //! Este crate delega análisis, generación y ejecución al compilador
 //! oficial `zorc`. No contiene un parser ni un intérprete alternativos.
-//! La capa JNI/Android se añadirá encima de esta API segura.
+//! La capa JNI/Android expone esta API segura a Kotlin.
 
 use std::sync::{Arc, Mutex};
 
@@ -134,3 +134,7 @@ mod tests {
         assert!(codigo.codigo_rust.contains("fn main"));
     }
 }
+
+
+#[cfg(target_os = "android")]
+mod jni_bridge;
