@@ -89,41 +89,57 @@ private fun ZorStudioRoot() {
 @Composable
 private fun StudioHeader(state: StudioUiState) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(42.dp).glassSurface(state.darkTheme, 14), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Code, null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Code, null, tint = Color.Black, modifier = Modifier.size(25.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text("Zor Studio", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-            Text("3.0  ·  A. Vambella Dev", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
+            Text("ZOR STUDIO", fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+            Text("Entorno de desarrollo", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-            Text("ANDROID", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.onBackground, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text("ANDROID", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
         }
     }
 }
 
 @Composable
 private fun FloatingNavigation(active: StudioSection, onSelect: (StudioSection) -> Unit, dark: Boolean) {
+    val entries = listOf(
+        Triple(StudioSection.EXPLORER, Icons.Rounded.Home, "Inicio"),
+        Triple(StudioSection.CODE, Icons.Rounded.Code, "Editor"),
+        Triple(StudioSection.TERMINAL, Icons.Rounded.Terminal, "Terminal"),
+        Triple(StudioSection.GIT, Icons.Rounded.AccountTree, "Git"),
+        Triple(StudioSection.MORE, Icons.Rounded.Tune, "Más")
+    )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-            .glassSurface(dark, 22).padding(horizontal = 3.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .glassSurface(dark, 22).padding(horizontal = 5.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val icons = listOf(Icons.Rounded.AutoAwesome, Icons.Rounded.FolderOpen, Icons.Rounded.Code, Icons.Rounded.Terminal, Icons.Rounded.AccountTree, Icons.Rounded.MoreHoriz)
-        StudioSection.entries.forEachIndexed { index, section ->
+        entries.forEach { (section, icon, label) ->
             val selected = active == section
             Column(
-                Modifier.weight(1f).clickable { onSelect(section) }.padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                Modifier.weight(1f).clickable { onSelect(section) }.padding(vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(icons[index], section.label, tint = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                Text(section.label, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                Box(
+                    Modifier.height(30.dp).width(52.dp)
+                        .background(if (selected) Color.White else Color.Transparent, RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, null, tint = if (selected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                }
+                Text(label, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                     color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (selected) Box(Modifier.padding(top = 3.dp).size(14.dp, 2.dp).background(MaterialTheme.colorScheme.onBackground, CircleShape))
             }
         }
     }
@@ -131,9 +147,9 @@ private fun FloatingNavigation(active: StudioSection, onSelect: (StudioSection) 
 
 @Composable
 private fun ScreenTitle(title: String, subtitle: String, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
             Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing()
@@ -142,8 +158,12 @@ private fun ScreenTitle(title: String, subtitle: String, trailing: @Composable R
 
 @Composable
 private fun GlassCard(dark: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
-        .glassSurface(dark, 16).padding(14.dp), content = content)
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+            .glassSurface(dark, 18).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content
+    )
 }
 
 @Composable
