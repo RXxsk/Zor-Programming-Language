@@ -9,9 +9,13 @@ description = "Adaptador local entre Zor Studio Android y el compilador/runtime 
 [lib]
 name = "zor_android_engine"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 zorc = { path = "../.." }
 
 [lints.rust]
 unsafe_code = "forbid"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
