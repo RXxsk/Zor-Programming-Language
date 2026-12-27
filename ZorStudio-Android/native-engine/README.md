@@ -18,4 +18,4 @@ cargo test --manifest-path ZorStudio-Android/native-engine/Cargo.toml
 
 ## Próxima capa
 
-La integración JNI debe exponer esta API a Kotlin y empaquetar bibliotecas para las ABI Android admitidas. La compilación a ejecutable nativo en el dispositivo es una fase separada: no debe confundirse la generación de Rust con la creación de un binario.
+La capa JNI expone esta API a Kotlin. Gradle compila y empaqueta la biblioteca para ARM64, ARMv7 y x86_64 mediante `cargo-ndk`. La compilación a ejecutable nativo en el dispositivo es una fase separada: no debe confundirse la generación de Rust con la creación de un binario.
