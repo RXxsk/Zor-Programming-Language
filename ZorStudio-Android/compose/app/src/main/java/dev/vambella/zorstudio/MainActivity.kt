@@ -223,7 +223,7 @@ private fun ZorStudioRoot() {
                         StudioSection.SETTINGS, StudioSection.MORE -> SettingsScreen(
                             state, vm, tabSize, { tabSize = it },
                             onNavigate = vm::setSection,
-                            onShowAll = { vm.setSection(StudioSection.HOME) },
+                            onShowAll = { commandPalette = true },
                             onExport = { exportLauncher.launch(state.activePath.substringAfterLast('/')) },
                             onReset = {
                                 uiPrefs.edit().clear().apply()
