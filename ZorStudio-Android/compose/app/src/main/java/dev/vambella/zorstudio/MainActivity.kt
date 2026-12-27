@@ -139,7 +139,7 @@ private fun ZorStudioRoot() {
     var tabs by remember { mutableStateOf(listOf(state.activePath)) }
     var commitMessage by remember { mutableStateOf("") }
     var commits by remember { mutableStateOf(readLocalCommits(uiPrefs)) }
-    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "VS Code") } ?: palettes.first { it.name == "VS Code" }) }
+    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "Zor") } ?: palettes.first { it.name == "Zor" }) }
     var syntaxEnabled by remember { mutableStateOf(uiPrefs.getBoolean("syntax", true)) }
     var autoCloseEnabled by remember { mutableStateOf(uiPrefs.getBoolean("autoClose", true)) }
     var lineNumbersEnabled by remember { mutableStateOf(uiPrefs.getBoolean("lineNumbers", true)) }
@@ -392,7 +392,7 @@ private fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier 
     Button(
         onClick = onClick,
         modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Black),
         contentPadding = PaddingValues(horizontal = 13.dp)
     ) {
@@ -409,7 +409,7 @@ private fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifie
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(8.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Line),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
     ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
@@ -634,12 +634,12 @@ private fun EditorScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Panel).border(1.dp, Line).padding(horizontal = 12.dp, vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().background(palette.accent).padding(horizontal = 12.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("⎇ main", color = palette.accent, fontSize = 10.sp)
-            Text("${state.editorText.count { it == '\n' } + 1} líneas", color = Dim, fontSize = 10.sp)
-            Text("UTF-8", color = Dim, fontSize = 10.sp)
-            Text(state.activePath.substringAfterLast('.').uppercase(), color = Dim, fontSize = 10.sp)
+            Text("⎇ main", color = Black, fontSize = 10.sp)
+            Text("${state.editorText.count { it == '\n' } + 1} líneas", color = Black, fontSize = 10.sp)
+            Text("UTF-8", color = Black, fontSize = 10.sp)
+            Text(state.activePath.substringAfterLast('.').uppercase(), color = Black, fontSize = 10.sp)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Analizar", vm::analyze, Modifier.weight(1f))
@@ -950,8 +950,8 @@ private fun ToolGrid(items: List<Triple<String, androidx.compose.ui.graphics.vec
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             row.forEach { (label, icon, section) ->
                 Column(
-                    Modifier.weight(1f).background(Panel, RoundedCornerShape(19.dp))
-                        .border(1.dp, Line, RoundedCornerShape(19.dp))
+                    Modifier.weight(1f).background(Panel, RoundedCornerShape(22.dp))
+                        .border(1.dp, Line, RoundedCornerShape(22.dp))
                         .clickable { onNavigate(section) }.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
