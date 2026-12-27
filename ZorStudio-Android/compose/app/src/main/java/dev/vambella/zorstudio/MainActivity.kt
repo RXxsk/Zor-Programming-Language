@@ -635,7 +635,8 @@ private fun PreviewScreen(state: StudioUiState) {
     var refresh by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         PrimaryButton("Actualizar vista", { refresh++ }, Modifier.fillMaxWidth())
-        AndroidView(
+        key(refresh) {
+            AndroidView(
             factory = { context ->
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
@@ -650,8 +651,9 @@ private fun PreviewScreen(state: StudioUiState) {
                 webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
             },
             modifier = Modifier.fillMaxSize().background(White, RoundedCornerShape(10.dp))
-        )
-        Text("Vista local · sin publicar", color = Dim, fontSize = 10.sp)
+            )
+        }
+        Text("Vista local · sin publicar · actualización $refresh", color = Dim, fontSize = 10.sp)
     }
 }
 
