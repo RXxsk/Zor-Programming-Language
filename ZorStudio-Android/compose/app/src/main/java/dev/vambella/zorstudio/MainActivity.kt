@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
     private fun hideSystemNavigation() {
         WindowInsetsControllerCompat(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            isAppearanceLightStatusBars = false
             hide(WindowInsetsCompat.Type.navigationBars())
         }
     }
@@ -170,7 +171,7 @@ private fun ZorStudioRoot() {
 
     ZorTheme(true) {
         Surface(Modifier.fillMaxSize(), color = Black) {
-            Column(Modifier.fillMaxSize().background(Black).statusBarsPadding().imePadding()) {
+            Column(Modifier.fillMaxSize().background(Black).imePadding()) {
                 StudioHeader(
                     state = state,
                     onSearch = { commandPalette = true },
@@ -272,7 +273,7 @@ private fun StudioHeader(state: StudioUiState, onSearch: () -> Unit, onRun: () -
         else -> "Ajustes"
     }
     Row(
-        Modifier.fillMaxWidth().height(68.dp).background(Black).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(68.dp).background(Black).padding(start = 18.dp, end = 18.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
