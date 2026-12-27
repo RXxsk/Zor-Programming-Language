@@ -713,7 +713,7 @@ private fun VersionsScreen(
         PageHeading("Versiones", "Historial local (no es Git real)")
         OutlinedTextField(message, onMessage, Modifier.fillMaxWidth(), placeholder = { Text("Mensaje del commit") }, singleLine = true)
         PrimaryButton("Guardar commit", {
-            if (changed.isNotEmpty()) {
+            if (changed.isNotEmpty() || deleted.isNotEmpty()) {
                 onCommits(listOf(LocalCommit(message.ifBlank { "Sin mensaje" }, state.files.toList(), java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("es")).format(java.util.Date()))).plus(commits).take(20))
                 onMessage("")
             }
