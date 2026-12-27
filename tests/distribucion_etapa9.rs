@@ -254,6 +254,7 @@ fn cli_distribuir_verificar_e_instalar() {
         .output()
         .expect("instalar por CLI");
     assert!(salida.status.success(), "{salida:?}");
-    assert!(destino.join("bin/zorc").is_file());
+    let nombre_binario = if cfg!(windows) { "zorc.exe" } else { "zorc" };
+    assert!(destino.join("bin").join(nombre_binario).is_file());
     let _ = fs::remove_dir_all(&base);
 }

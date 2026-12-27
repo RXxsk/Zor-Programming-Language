@@ -12,7 +12,7 @@
 //!
 //! Precisión (especificación §12): desde 0.9.0, en Linux con
 //! Landlock utilizable el trabajador se aplica además sandbox del
-//! SO (Landlock + seccomp, ver [`platform::linux`]) antes de
+//! SO (Landlock + seccomp, ver `platform::linux`) antes de
 //! ejecutar código Zor y reporta lo aplicado en su saludo IPC; solo
 //! entonces hay aislamiento fuerte. En Windows, macOS o kernels
 //! Linux sin Landlock sigue siendo separación de proceso con broker

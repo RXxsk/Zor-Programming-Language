@@ -193,3 +193,29 @@ La fusión se hizo vía PR #4, resolviendo los conflictos
 README/Zor Studio con el contenido ya reconciliado de la
 rama y conservando intactos los workflows de Main. La rama
 no se borra.
+
+## Corrección CI macOS/artefactos (2026-12-26, rama fix/ci-macos-artefactos)
+
+Primera corrida real del CI sobre Main `11923ecc`: macOS falló
+con E0432/E0433 porque `src/shield/platform/mod.rs` declaraba
+`pub mod linux;` incondicional mientras `landlock`,
+`seccompiler` y `libc` son dependencias solo-Linux; Ubuntu y
+Windows se cancelaron por el fail-fast de la matriz; Windows,
+Linux y Android compilaron bien pero la subida de artefactos
+falló por cuota de almacenamiento, y en Android la carga del
+APK se omitió al depender de `success()` tras fallar la carga
+de diagnóstico.
+
+Correcciones: módulo Linux condicionado con
+`#[cfg(target_os = "linux")]` (referencias `linux::` ya estaban
+protegidas; enlace de documentación ajustado), `fail-fast:
+false` en la matriz de `ci.yml`, carga del APK desacoplada del
+diagnóstico (ids `build_apk`/`validate_apk`, diagnóstico con
+`continue-on-error`) y retenciones reducidas (diagnóstico
+90→7 días, artefactos 30→14). Los cambios de workflow no
+pueden subirse con la App de Muse (403 sin permiso
+Workflows): quedan en local para subida por web. Verificación
+local en Linux: fmt, clippy y 199 pruebas en verde; macOS y
+Android solo se darán por corregidos con workflows reales en
+runners. Borrar artefactos viejos y esperar la actualización
+de cuota (6-12 h) queda en manos de Jefe.

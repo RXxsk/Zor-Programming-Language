@@ -1117,8 +1117,13 @@ fn comando_distribuir(argumentos: &[String]) -> ExitCode {
                         "Zor {} instalado en {}",
                         verificado.manifiesto.version, destino
                     );
+                    let nombre_binario = if cfg!(windows) { "zorc.exe" } else { "zorc" };
+                    let binario_instalado = Path::new(destino).join("bin").join(nombre_binario);
+                    let ejemplo = Path::new(destino).join("ejemplos").join("hola_mundo.zor");
                     println!(
-                        "  pruébalo con: {destino}/bin/zorc ejecutar {destino}/ejemplos/hola_mundo.zor"
+                        "  pruébalo con: {} ejecutar {}",
+                        binario_instalado.display(),
+                        ejemplo.display()
                     );
                     println!("  desinstala con: zorc distribuir desinstalar {destino}");
                     ExitCode::SUCCESS
