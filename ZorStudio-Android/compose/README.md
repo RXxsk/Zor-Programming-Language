@@ -18,7 +18,8 @@ Requisitos: JDK 17, Android SDK 35, NDK 26.3.11579264, Rust stable con los targe
 
 ```bash
 cd compose
-cargo install cargo-ndk --locked\ngradle :app:assembleDebug
+cargo install cargo-ndk --locked
+gradle :app:assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
