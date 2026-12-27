@@ -8,9 +8,12 @@
 //! cadena de suministro (Etapa 6: archivos delimitados y HTTP/HTTPS
 //! en [`biblioteca`], paquetes locales con `zor.lock` firmado y SBOM
 //! en [`paquetes`], criptografía en [`cripto`] y dependencias
-//! revisadas desde 0.9.0) y calidad (Etapa 7: fuzzing determinista en
-//! [`fuzzing`] y auditoría interna; la externa sigue pendiente)
-//! implementados según la especificación
+//! revisadas desde 0.9.0), calidad (Etapa 7: fuzzing determinista en
+//! [`fuzzing`] y auditoría interna; la externa sigue pendiente),
+//! Zor Studio en la rama (Etapa 8, en [`studio`]) y distribución
+//! local (Etapa 9, en [`distribucion`]: paquete determinista
+//! firmado, instalación verificada y actualizaciones firmadas, sin
+//! publicar nada) implementados según la especificación
 //! formal de la Etapa 1 (`docs/ESPECIFICACION.md`). La API de
 //! ejecución vive en [`runtime`] y la de generación en [`codegen`].
 //! Zor Shield separa el programa en un proceso hijo con broker y
@@ -30,6 +33,7 @@ pub mod capabilities;
 pub mod codegen;
 pub mod cripto;
 pub mod dependencias;
+pub mod distribucion;
 pub mod fuzzing;
 pub mod lexer;
 pub mod ownership;
@@ -43,7 +47,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.10.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.11.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -93,6 +97,7 @@ pub fn version() -> String {
 
 /// Texto de ayuda de la CLI (Etapas 4–6; calidad en la Etapa 7).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn ayuda() -> &'static str {
     "zorc — compilador de Zor
 
@@ -117,6 +122,19 @@ Uso:
     zorc formatear <archivo.zor> [--verificar]
     zorc studio <archivo.zor>
     zorc studio --lsp
+    zorc distribuir empaquetar [--fuente <dir>] [--salida <dir>]
+                 [--clave <ruta>] [--commit <sha>]
+                 [--fecha-epoch <segundos>] [--binario <ruta>]
+    zorc distribuir verificar <paquete.tar>
+                 [--clave-publica <hex>]
+    zorc distribuir instalar <paquete.tar> <destino>
+                 [--clave-publica <hex>]
+    zorc distribuir desinstalar <destino>
+    zorc distribuir manifiesto-actualizacion <paquete.tar>
+                 --clave <ruta> [--salida <ruta>]
+    zorc distribuir verificar-actualizacion <manifiesto>
+                 [--clave-publica <hex>]
+                 [--version-actual <x.y.z>]
 
 Comandos:
     nuevo       Crea un proyecto nuevo (principal.zor y
@@ -149,6 +167,18 @@ Comandos:
                 servidor LSP por stdio con --lsp para editores
                 (diagnósticos, hover, completado, definición y
                 formateo). No es la IDE gráfica de Main.
+    distribuir  Distribución local (Etapa 9), sin publicar nada:
+                empaquetar compila en release (o usa --binario) y
+                genera un .tar determinista con zorc, licencia,
+                ejemplos, SBOM, checksums SHA-256 y firma Ed25519
+                si se da --clave; verificar comprueba checksums y
+                firma; instalar verifica y extrae en un destino
+                nuevo sin tocar el sistema; desinstalar retira una
+                instalación local; manifiesto-actualizacion y
+                verificar-actualizacion firman y comprueban una
+                actualización local, rechazando alteraciones y
+                degradaciones de versión. Sin --clave-publica una
+                firma válida prueba integridad, no el origen.
 
 Capacidades: si junto al archivo hay un manifiesto.zor, se usa
 para declarar capacidades (o el indicado con --manifiesto).
@@ -189,9 +219,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.10.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.11.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.10.0"));
+        assert!(version().contains("zorc 0.11.0"));
         assert!(version().contains("3.0.0"));
     }
 

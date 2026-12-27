@@ -654,7 +654,7 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zorc"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "chacha20poly1305",
  "ed25519-dalek",

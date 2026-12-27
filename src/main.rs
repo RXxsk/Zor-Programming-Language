@@ -113,6 +113,7 @@ fn main() -> ExitCode {
         "ejecutar" => comando_ejecutar(resto),
         "formatear" => comando_formatear(resto),
         "studio" => comando_studio(resto),
+        "distribuir" => comando_distribuir(resto),
         "--version" | "-V" | "--help" | "-h" | "ayuda" => {
             error_uso("ese comando no admite argumentos")
         }
@@ -956,6 +957,297 @@ fn compilar_en(temporal: &Path, rust: &str, salida: &Path) -> Result<(), String>
         Err(format!(
             "rustc rechazó el código generado (esto es un fallo de zorc, no de tu programa):\n{}",
             detalle.trim_end()
+        ))
+    }
+}
+
+/// `distribuir …`: distribución local de la Etapa 9. Empaqueta,
+/// verifica, instala y comprueba actualizaciones firmadas sin
+/// publicar nada ni descargar nada.
+#[allow(clippy::too_many_lines)]
+fn comando_distribuir(argumentos: &[String]) -> ExitCode {
+    let Some((accion, resto)) = argumentos.split_first() else {
+        return error_uso(
+            "uso: zorc distribuir empaquetar|verificar|instalar|desinstalar|manifiesto-actualizacion|verificar-actualizacion …",
+        );
+    };
+    // Opciones con valor admitidas por las acciones de distribución.
+    let mut valores: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut posicionales: Vec<String> = Vec::new();
+    let mut indice = 0;
+    while indice < resto.len() {
+        let argumento = &resto[indice];
+        if matches!(
+            argumento.as_str(),
+            "--fuente"
+                | "--salida"
+                | "--clave"
+                | "--commit"
+                | "--fecha-epoch"
+                | "--binario"
+                | "--clave-publica"
+                | "--version-actual"
+        ) {
+            indice += 1;
+            let Some(valor) = resto.get(indice) else {
+                return error_uso(&format!("{argumento} exige un valor"));
+            };
+            valores.insert(argumento.clone(), valor.clone());
+        } else if argumento.starts_with('-') {
+            return error_uso(&format!("opción desconocida: {argumento}"));
+        } else {
+            posicionales.push(argumento.clone());
+        }
+        indice += 1;
+    }
+    let valor = |nombre: &str| valores.get(nombre).cloned();
+    let semilla_de = |ruta: &str| -> Result<String, ExitCode> {
+        leer_texto_limitado(Path::new(ruta), 4096)
+            .map(|texto| texto.trim().to_string())
+            .map_err(|mensaje| error(&mensaje))
+    };
+
+    match accion.as_str() {
+        "empaquetar" => {
+            if !posicionales.is_empty() {
+                return error_uso("distribuir empaquetar no admite argumentos posicionales");
+            }
+            let fuente = PathBuf::from(valor("--fuente").unwrap_or_else(|| ".".to_string()));
+            let salida = PathBuf::from(valor("--salida").unwrap_or_else(|| "dist".to_string()));
+            let fecha_epoch = match valor("--fecha-epoch") {
+                Some(texto) => match texto.parse::<u64>() {
+                    Ok(fecha) => fecha,
+                    Err(_) => {
+                        return error_uso(
+                            "--fecha-epoch exige segundos Unix enteros no negativos",
+                        );
+                    }
+                },
+                None => env::var("SOURCE_DATE_EPOCH")
+                    .ok()
+                    .and_then(|texto| texto.parse::<u64>().ok())
+                    .unwrap_or(0),
+            };
+            let binario = match valor("--binario") {
+                Some(ruta) => PathBuf::from(ruta),
+                None => match compilar_release(&fuente, fecha_epoch) {
+                    Ok(ruta) => ruta,
+                    Err(mensaje) => return error(&mensaje),
+                },
+            };
+            let semilla = match valor("--clave") {
+                Some(ruta) => match semilla_de(&ruta) {
+                    Ok(semilla) => Some(semilla),
+                    Err(codigo) => return codigo,
+                },
+                None => None,
+            };
+            let opciones = zorc::distribucion::OpcionesEmpaquetado {
+                directorio_fuente: fuente,
+                ruta_binario: binario,
+                directorio_salida: salida,
+                semilla_firma: semilla,
+                commit: valor("--commit").unwrap_or_else(|| "desconocido".to_string()),
+                fecha_epoch,
+            };
+            match zorc::distribucion::empaquetar(&opciones) {
+                Ok(paquete) => {
+                    println!("Paquete creado: {}", paquete.ruta.display());
+                    println!("  versión {} · {}", paquete.version, paquete.plataforma);
+                    println!("  sha256 {}", paquete.sha256);
+                    match &paquete.clave_publica {
+                        Some(publica) => println!("  firmado con Ed25519 (clave pública {publica})"),
+                        None => println!(
+                            "  SIN FIRMAR: usa --clave <ruta> para firmar la release"
+                        ),
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        "verificar" => {
+            let [paquete] = posicionales.as_slice() else {
+                return error_uso("uso: zorc distribuir verificar <paquete.tar> [--clave-publica <hex>]");
+            };
+            match zorc::distribucion::verificar_paquete(
+                Path::new(paquete),
+                valor("--clave-publica").as_deref(),
+            ) {
+                Ok(verificado) => {
+                    println!(
+                        "Paquete válido: zor {} ({}, especificación {})",
+                        verificado.manifiesto.version,
+                        verificado.manifiesto.plataforma,
+                        verificado.manifiesto.especificacion
+                    );
+                    println!("  commit {} · {} archivos", verificado.manifiesto.commit, verificado.archivos.len());
+                    println!("  sha256 {}", verificado.sha256_paquete);
+                    if verificado.firmado {
+                        println!(
+                            "  firma Ed25519 válida (clave pública {})",
+                            verificado.clave_publica.as_deref().unwrap_or_default()
+                        );
+                        if valor("--clave-publica").is_none() {
+                            println!(
+                                "  aviso: sin --clave-publica la firma prueba integridad, no el origen"
+                            );
+                        }
+                    } else {
+                        println!("  SIN FIRMAR: solo checksums de integridad");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        "instalar" => {
+            let [paquete, destino] = posicionales.as_slice() else {
+                return error_uso(
+                    "uso: zorc distribuir instalar <paquete.tar> <destino> [--clave-publica <hex>]",
+                );
+            };
+            match zorc::distribucion::instalar_paquete(
+                Path::new(paquete),
+                Path::new(destino),
+                valor("--clave-publica").as_deref(),
+            ) {
+                Ok(verificado) => {
+                    println!(
+                        "Zor {} instalado en {}",
+                        verificado.manifiesto.version, destino
+                    );
+                    println!(
+                        "  pruébalo con: {destino}/bin/zorc ejecutar {destino}/ejemplos/hola_mundo.zor"
+                    );
+                    println!("  desinstala con: zorc distribuir desinstalar {destino}");
+                    ExitCode::SUCCESS
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        "desinstalar" => {
+            let [destino] = posicionales.as_slice() else {
+                return error_uso("uso: zorc distribuir desinstalar <destino>");
+            };
+            match zorc::distribucion::desinstalar(Path::new(destino)) {
+                Ok(()) => {
+                    println!("Instalación retirada: {destino}");
+                    ExitCode::SUCCESS
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        "manifiesto-actualizacion" => {
+            let [paquete] = posicionales.as_slice() else {
+                return error_uso(
+                    "uso: zorc distribuir manifiesto-actualizacion <paquete.tar> --clave <ruta> [--salida <ruta>]",
+                );
+            };
+            let Some(ruta_clave) = valor("--clave") else {
+                return error_uso("manifiesto-actualizacion exige --clave <ruta>");
+            };
+            let semilla = match semilla_de(&ruta_clave) {
+                Ok(semilla) => semilla,
+                Err(codigo) => return codigo,
+            };
+            match zorc::distribucion::generar_manifiesto_actualizacion(
+                Path::new(paquete),
+                &semilla,
+            ) {
+                Ok(texto) => {
+                    if let Some(salida) = valor("--salida") {
+                        if Path::new(&salida).exists() {
+                            return error(&format!(
+                                "ya existe {salida}: no se sobrescribe el manifiesto"
+                            ));
+                        }
+                        match fs::write(&salida, texto) {
+                            Ok(()) => {
+                                println!("Manifiesto de actualización firmado: {salida}");
+                                ExitCode::SUCCESS
+                            }
+                            Err(fallo) => {
+                                error(&format!("no se pudo escribir {salida}: {fallo}"))
+                            }
+                        }
+                    } else {
+                        print!("{texto}");
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        "verificar-actualizacion" => {
+            let [manifiesto] = posicionales.as_slice() else {
+                return error_uso(
+                    "uso: zorc distribuir verificar-actualizacion <manifiesto> [--clave-publica <hex>] [--version-actual <x.y.z>]",
+                );
+            };
+            let texto = match leer_texto_limitado(Path::new(manifiesto), LIMITE_BYTES_MANIFIESTO)
+            {
+                Ok(texto) => texto,
+                Err(mensaje) => return error(&mensaje),
+            };
+            let actual = valor("--version-actual")
+                .unwrap_or_else(|| zorc::VERSION_IMPLEMENTACION.to_string());
+            match zorc::distribucion::verificar_manifiesto_actualizacion(
+                &texto,
+                &actual,
+                valor("--clave-publica").as_deref(),
+            ) {
+                Ok(actualizacion) => {
+                    println!(
+                        "Actualización aceptable: zor {} (desde {actual}, {})",
+                        actualizacion.version, actualizacion.plataforma
+                    );
+                    println!("  paquete {} · sha256 {}", actualizacion.paquete, actualizacion.sha256);
+                    println!(
+                        "  firmada con Ed25519 (clave pública {})",
+                        actualizacion.clave_publica
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        otra => error_uso(&format!(
+            "acción de distribuir desconocida: {otra} (empaquetar, verificar, instalar, desinstalar, manifiesto-actualizacion o verificar-actualizacion)"
+        )),
+    }
+}
+
+/// Compila `zorc` en release con medidas de reproducibilidad:
+/// `--locked`, sin incremental, fecha fijada y rutas remapeadas.
+/// No promete binarios bit a bit entre máquinas o toolchains.
+fn compilar_release(fuente: &Path, fecha_epoch: u64) -> Result<PathBuf, String> {
+    let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let fuente_absoluta = fs::canonicalize(fuente)
+        .map_err(|fallo| format!("no se pudo resolver {}: {fallo}", fuente.display()))?;
+    let rustflags = format!(
+        "-D warnings --remap-path-prefix={}=/zor -C debuginfo=0",
+        fuente_absoluta.display()
+    );
+    let estado = Command::new(&cargo)
+        .args(["build", "--release", "--locked", "--bin", "zorc"])
+        .current_dir(&fuente_absoluta)
+        .env("SOURCE_DATE_EPOCH", fecha_epoch.to_string())
+        .env("CARGO_INCREMENTAL", "0")
+        .env("RUSTFLAGS", rustflags)
+        .status()
+        .map_err(|fallo| format!("no se pudo ejecutar cargo: {fallo}"))?;
+    if !estado.success() {
+        return Err("cargo build --release falló: no se empaqueta nada".to_string());
+    }
+    let nombre = if cfg!(windows) { "zorc.exe" } else { "zorc" };
+    let binario = fuente_absoluta.join("target").join("release").join(nombre);
+    if binario.is_file() {
+        Ok(binario)
+    } else {
+        Err(format!(
+            "cargo no dejó el binario esperado en {}",
+            binario.display()
         ))
     }
 }

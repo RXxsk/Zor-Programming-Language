@@ -3,6 +3,34 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.11.0 (Etapa 9: distribución local)
+
+### Añadido
+
+- `zorc distribuir` (Etapa 9, última del plan): `empaquetar`
+  compila en release con medidas de reproducibilidad (`--locked`,
+  sin incremental, `SOURCE_DATE_EPOCH`, rutas remapeadas) y genera
+  un `.tar` determinista con zorc, licencia, README, ejemplos,
+  SBOM CycloneDX, manifiesto de release, checksums SHA-256 y
+  firma Ed25519 opcional; `verificar` comprueba estructura,
+  checksums y firma con fallo cerrado; `instalar`/`desinstalar`
+  instalan en un directorio nuevo sin tocar el sistema;
+  `manifiesto-actualizacion`/`verificar-actualizacion` firman y
+  comprueban actualizaciones locales rechazando alteraciones y
+  degradaciones de versión. Nada se publica: sin releases,
+  registro ni descargas.
+- `docs/DISTRIBUCION.md` (guía de release, instalación,
+  actualización y versionado) y `docs/ETAPA_9.md`.
+- El plan marca firma de artefactos/actualizaciones y
+  documentación/versionado de la Etapa 9, y cierra «Firmas de
+  paquetes/actualizaciones y SBOM» de la Etapa 6. Builds
+  reproducibles e instaladores por plataforma quedan parciales
+  sin marcar (empaquetado determinista probado en Linux; sin
+  instaladores .msi/.pkg/.deb/.rpm ni prueba en Windows/macOS).
+- `zorc` sube a 0.11.0, sin saltar a 1.0.0 mientras queden la
+  auditoría externa, el sandbox Windows/macOS y demás parciales;
+  la especificación sigue en 3.0.0.
+
 ## [Sin publicar] — 0.10.0 (Etapa 8: Zor Studio en la rama)
 
 ### Añadido

@@ -72,10 +72,10 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
   de forma cerrada. Véase docs/DEPENDENCIAS.md.)
 - [x] Gestor de paquetes, lockfile, hashes y procedencia. (La
   importación de tareas con `usar <paquete>` se cerró en 0.8.0.)
-- [ ] Firmas de paquetes/actualizaciones y SBOM. (Parcial: SBOM
-  CycloneDX con el árbol completo de dependencias y firma Ed25519
-  de `zor.lock` desde 0.9.0; las firmas de actualizaciones son de
-  la Etapa 9.)
+- [x] Firmas de paquetes/actualizaciones y SBOM. (SBOM CycloneDX
+  con el árbol completo de dependencias y firma Ed25519 de
+  `zor.lock` desde 0.9.0; firma de artefactos y actualizaciones
+  firmadas en la Etapa 9, 0.11.0.)
 - [x] Auditoría de dependencias.
 
 ## Etapa 7 — Calidad y auditoría
@@ -99,10 +99,22 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Pruebas.
 
 ## Etapa 9 — Distribución
-- [ ] Builds reproducibles.
-- [ ] Instaladores y paquetes por plataforma.
-- [ ] Firma de artefactos y actualizaciones.
-- [ ] Documentación y versionado.
+- [ ] Builds reproducibles. (Parcial: release con `--locked`, sin
+  incremental, `SOURCE_DATE_EPOCH`, rutas remapeadas y empaquetado
+  tar determinista probado byte a byte; reproducibilidad bit a bit
+  del binario entre máquinas/toolchains no demostrada. Véase
+  docs/ETAPA_9.md.)
+- [ ] Instaladores y paquetes por plataforma. (Parcial: paquete
+  `.tar` por plataforma e instalación local verificada, probados
+  en Linux; sin instaladores .msi/.pkg/.deb/.rpm y sin probar en
+  Windows/macOS.)
+- [x] Firma de artefactos y actualizaciones. (Ed25519 sobre
+  manifiesto y checksums del paquete; manifiesto de actualización
+  firmado con rechazo de alteraciones y degradaciones. Proceso
+  local, sin publicar nada.)
+- [x] Documentación y versionado. (docs/DISTRIBUCION.md y
+  docs/ETAPA_9.md; `zorc` 0.11.0, sin saltar a 1.0.0 mientras
+  queden los parciales documentados.)
 
 ## Criterios de cierre
 Cada etapa requiere implementación, pruebas y documentación coherente. Registrar plataformas realmente probadas. No anunciar seguridad, aislamiento o auditoría fuera del alcance demostrado.
