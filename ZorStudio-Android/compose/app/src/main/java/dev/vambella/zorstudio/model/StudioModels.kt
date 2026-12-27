@@ -14,7 +14,7 @@ data class GitChange(val path: String, val status: String)
 
 data class StudioUiState(
     val darkTheme: Boolean = true,
-    val activeSection: StudioSection = StudioSection.EXPLORER,
+    val activeSection: StudioSection = StudioSection.HOME,
     val files: List<ZorFileNode> = emptyList(),
     val activePath: String = "src/principal.zor",
     val editorText: String = "",
@@ -28,6 +28,6 @@ data class StudioUiState(
 )
 
 enum class StudioSection(val label: String) {
-    AI("IA"), EXPLORER("Explorador"), CODE("Código"),
-    TERMINAL("Terminal"), GIT("Git"), MORE("Más")
+    HOME("Inicio"), EXPLORER("Archivos"), CODE("Editor"),
+    TERMINAL("Terminal"), MORE("Más"), AI("IA"), GIT("Git")
 }
