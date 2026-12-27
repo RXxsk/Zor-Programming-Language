@@ -6,6 +6,7 @@ on:
       - main
       - feature/plan-desarrollo-zor
       - feature/zor-studio-app
+      - feature/android-local-zor-engine
     paths:
       - "ZorStudio-Android/**"
       - ".github/workflows/debug-android.yml"
@@ -67,6 +68,12 @@ jobs:
           rustc --edition=2021 --test src/validation.rs -o "${RUNNER_TEMP}/zor-validation-tests" 2>&1 | tee "${RUNNER_TEMP}/zor-rust-compile.log"
           "${RUNNER_TEMP}/zor-validation-tests" --nocapture 2>&1 | tee "${RUNNER_TEMP}/zor-rust-tests.log"
 
+      - name: Test native Zor engine adapter
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --manifest-path ZorStudio-Android/native-engine/Cargo.toml 2>&1 | tee "${RUNNER_TEMP}/zor-android-engine-tests.log"
+
       - name: Run Android unit tests, lint and build
         working-directory: ZorStudio-Android/compose
         shell: bash
@@ -106,6 +113,7 @@ jobs:
           mkdir -p diagnostics/reports
           cp "${RUNNER_TEMP}/zor-rust-compile.log" diagnostics/ 2>/dev/null
           cp "${RUNNER_TEMP}/zor-rust-tests.log" diagnostics/ 2>/dev/null
+          cp "${RUNNER_TEMP}/zor-android-engine-tests.log" diagnostics/ 2>/dev/null
           cp "${RUNNER_TEMP}/zor-gradle-build.log" diagnostics/ 2>/dev/null
           cp -R ZorStudio-Android/compose/app/build/reports/tests diagnostics/reports/ 2>/dev/null
           cp -R ZorStudio-Android/compose/app/build/reports/lint-results* diagnostics/reports/ 2>/dev/null
@@ -121,7 +129,7 @@ jobs:
             echo "- Generated (UTC): $(date -u +'%Y-%m-%d %H:%M:%S')"
             echo
             echo "## Detected compiler/build/test diagnostics"
-            grep -nEi '(^e: |error:|warning:|unresolved reference|FAILURE:|BUILD FAILED|What went wrong:|Execution failed|failed|exception|lint.*error)' diagnostics/zor-gradle-build.log diagnostics/zor-rust-compile.log diagnostics/zor-rust-tests.log 2>/dev/null | tail -n 250 || echo "No matching diagnostic lines were captured."
+            grep -nEi '(^e: |error:|warning:|unresolved reference|FAILURE:|BUILD FAILED|What went wrong:|Execution failed|failed|exception|lint.*error)' diagnostics/zor-gradle-build.log diagnostics/zor-rust-compile.log diagnostics/zor-rust-tests.log diagnostics/zor-android-engine-tests.log 2>/dev/null | tail -n 250 || echo "No matching diagnostic lines were captured."
             echo
             echo "## Reports"
             echo "See attached Gradle unit-test and Android Lint reports, raw build logs, APK validation output and checksums when available."
@@ -145,7 +153,7 @@ jobs:
               echo "- See the zor-android-diagnostics artifact for logs and bug-analysis summary."
             fi
             echo
-            echo "Checks: Rust validation tests, Android unit tests, Android Lint, Gradle build, APK manifest/package validation, zip alignment and APK signature verification."
+            echo "Checks: Rust validation tests, native Zor engine adapter tests, Android unit tests, Android Lint, Gradle build, APK manifest/package validation, zip alignment and APK signature verification."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload diagnostic bundle
