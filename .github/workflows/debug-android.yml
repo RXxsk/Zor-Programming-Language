@@ -1,4 +1,5 @@
 name: Zor Studio - Android Quality Pipeline
+# The HTML-reference Compose branch is validated with the same native-engine APK checks.
 
 on:
   push:
