@@ -804,6 +804,12 @@ private fun buildPreviewDocument(files: List<ZorFileNode>, activePath: String): 
 private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var command by remember { mutableStateOf("") }
     var jsRunner by remember { mutableStateOf<WebView?>(null) }
+    DisposableEffect(jsRunner) {
+        onDispose {
+            jsRunner?.stopLoading()
+            jsRunner?.destroy()
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -830,17 +836,31 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                     val submitted = command.trim()
                     val parts = submitted.split(Regex("\\s+"), limit = 2)
                     val requestedPath = parts.getOrNull(1).orEmpty().trim()
-                    val target = state.files.firstOrNull {
-                        it.path == requestedPath || it.path.substringAfterLast('/') == requestedPath
+                    val target = if (requestedPath.isBlank()) {
+                        state.files.firstOrNull { it.path == state.activePath }
+                    } else {
+                        state.files.firstOrNull {
+                            it.path == requestedPath || it.path.substringAfterLast('/') == requestedPath
+                        }
                     }
-                    if (parts.firstOrNull() == "run" && target?.path?.endsWith(".js", ignoreCase = true) == true) {
-                        vm.addPreviewConsoleMessage("> run ${target.path}")
-                        val runner = jsRunner
-                        if (runner == null) {
-                            vm.addPreviewConsoleMessage("El motor JavaScript local todavía no está listo.", true)
-                        } else {
-                            runner.tag = target.content
-                            runner.loadDataWithBaseURL(null, "<html><head></head><body></body></html>", "text/html", "UTF-8", null)
+                    if (parts.firstOrNull() == "run" && target != null) {
+                        when {
+                            target.path.endsWith(".js", ignoreCase = true) -> {
+                                vm.addPreviewConsoleMessage("> run ${target.path}")
+                                val runner = jsRunner
+                                if (runner == null) {
+                                    vm.addPreviewConsoleMessage("El motor JavaScript local todavía no está listo.", true)
+                                } else {
+                                    runner.tag = target.content
+                                    runner.loadDataWithBaseURL(null, "<html><head></head><body></body></html>", "text/html", "UTF-8", null)
+                                }
+                            }
+                            target.path.endsWith(".html", ignoreCase = true) -> {
+                                vm.selectFile(target.path)
+                                vm.setSection(StudioSection.PREVIEW)
+                            }
+                            target.path.endsWith(".zor", ignoreCase = true) -> vm.runCommand("run ${target.path}")
+                            else -> vm.runCommand(submitted)
                         }
                     } else {
                         vm.runCommand(submitted)
