@@ -46,7 +46,7 @@ internal object NativeZorEngine {
             ?: return ExecutionResult("", "Respuesta inválida del motor nativo.")
         val outputStart = separator + 1
         val outputEnd = outputStart + outputLength
-        if (outputLength < 0 || outputEnd > response.length) {
+        if (outputLength < 0 || outputLength > response.length - outputStart) {
             return ExecutionResult("", "Respuesta incompleta del motor nativo.")
         }
         val output = response.substring(outputStart, outputEnd)
