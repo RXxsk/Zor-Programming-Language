@@ -2,6 +2,8 @@ package dev.vambella.zorstudio
 
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -200,7 +202,7 @@ private fun ZorStudioRoot() {
                             state, vm, commitMessage, { commitMessage = it }, commits,
                             { commits = it }
                         )
-                        StudioSection.PREVIEW -> PreviewScreen(state)
+                        StudioSection.PREVIEW -> PreviewScreen(state, vm)
                         StudioSection.TERMINAL -> TerminalScreen(state, vm)
                         StudioSection.SNIPPETS, StudioSection.AI -> SnippetsScreen(state, vm)
                         StudioSection.EXTENSIONS -> ExtensionsScreen(
@@ -680,29 +682,45 @@ private fun VersionsScreen(
 }
 
 @Composable
-private fun PreviewScreen(state: StudioUiState) {
+private fun PreviewScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var refresh by remember { mutableIntStateOf(0) }
+    val htmlFile = state.files.firstOrNull { it.path == state.activePath && it.path.endsWith(".html") }
+        ?: state.files.firstOrNull { it.path.endsWith(".html") }
+    val html = htmlFile?.content
+        ?: "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
+
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         PrimaryButton("Actualizar vista", { refresh++ }, Modifier.fillMaxWidth())
         key(refresh) {
             AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    webViewClient = WebViewClient()
-                }
-            },
-            update = { webView ->
-                val htmlFile = state.files.firstOrNull { it.path.endsWith(".html") }
-                val html = htmlFile?.content ?: "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
-                webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth().background(White, RoundedCornerShape(10.dp))
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        webViewClient = WebViewClient()
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                val isError = message.messageLevel() == ConsoleMessage.MessageLevel.ERROR
+                                vm.addPreviewConsoleMessage(
+                                    "[JS ${message.messageLevel().name}] ${message.message()} (${message.sourceId()}:${message.lineNumber()})",
+                                    isError
+                                )
+                                return true
+                            }
+                        }
+                    }
+                },
+                update = { webView ->
+                    if (webView.tag != html) {
+                        webView.tag = html
+                        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth().background(White, RoundedCornerShape(10.dp))
             )
         }
-        Text("Vista local · sin publicar · actualización $refresh", color = Dim, fontSize = 10.sp)
+        Text("Vista local · consola JavaScript conectada a Terminal · actualización $refresh", color = Dim, fontSize = 10.sp)
     }
 }
 
