@@ -2,7 +2,8 @@
 //! de IPC, supervisor y degradación segura.
 //!
 //! Oráculo honesto: el modo aislado es separación de proceso con
-//! broker y límites del supervisor, no un sandbox fuerte del SO.
+//! broker y límites del supervisor, y desde 0.9.0 sandbox del SO
+//! (Landlock+seccomp) en Linux con soporte.
 //! Estas pruebas comprueban exactamente eso: política declarado ∩
 //! concedido atendida por el broker, IPC validado que no tumba al
 //! supervisor, terminación por tiempo/salida/memoria y fallo
@@ -115,12 +116,12 @@ fn la_denegacion_del_broker_es_un_error_tipado_capturable() {
 }
 
 #[test]
-fn capacidad_efectiva_que_exige_aislamiento_fuerte_falla_cerrado() {
-    // proceso.crear declarada y concedida exigiría controles del SO
-    // (§12.2) que ningún adaptador aplica: no se ejecuta nada, ni
-    // siquiera el mostrar inicial. (red.conectar salió de esta
-    // lista en la Etapa 6: la media el broker y el hijo nunca abre
-    // sockets; véanse las pruebas de la Etapa 6.)
+fn capacidad_efectiva_que_exige_aislamiento_fuerte_segun_plataforma() {
+    // proceso.crear declarada y concedida exige controles del SO
+    // (§12.2): en Linux con Landlock el trabajador aplica
+    // Landlock+seccomp y corre; sin sandbox, fallo cerrado sin
+    // ejecutar nada. (red.conectar salió de esta lista en la Etapa
+    // 6: la media el broker y el hijo nunca abre sockets.)
     let manifiesto = "aplicacion \"Prueba\"\n    modulo Procesos\n        proceso aislado\n        permitir proceso.crear\n";
     let opciones = opciones().con_concedidas(concedidas(&["proceso.crear"]));
     let (resultado, salida) = correr(
@@ -129,29 +130,43 @@ fn capacidad_efectiva_que_exige_aislamiento_fuerte_falla_cerrado() {
         opciones,
         vec![],
     );
-    assert!(
-        matches!(
-            resultado,
-            Err(ErrorShield::AislamientoFuerteNoDisponible(_))
-        ),
-        "{resultado:?}"
-    );
-    assert_eq!(salida, "");
+    if zorc::shield::platform::capacidades().aislamiento_fuerte {
+        let resultado = resultado.expect("con sandbox Linux sí corre");
+        assert_eq!(resultado.sandbox_aplicado, "landlock+seccomp");
+        assert!(resultado.aislamiento_fuerte_aplicado);
+        assert_eq!(salida, "no debe salir\n");
+    } else {
+        assert!(
+            matches!(
+                resultado,
+                Err(ErrorShield::AislamientoFuerteNoDisponible(_))
+            ),
+            "{resultado:?}"
+        );
+        assert_eq!(salida, "");
+    }
 }
 
 #[test]
-fn exigir_aislamiento_fuerte_falla_cerrado_sin_ejecutar() {
+fn exigir_aislamiento_fuerte_segun_plataforma() {
     let mut opciones = opciones();
     opciones.exigir_aislamiento_fuerte = true;
-    let (resultado, salida) = correr("mostrar \"no debe salir\"\n", None, opciones, vec![]);
-    assert!(
-        matches!(
-            resultado,
-            Err(ErrorShield::AislamientoFuerteNoDisponible(_))
-        ),
-        "{resultado:?}"
-    );
-    assert_eq!(salida, "");
+    let (resultado, salida) = correr("mostrar \"hola\"\n", None, opciones, vec![]);
+    if zorc::shield::platform::capacidades().aislamiento_fuerte {
+        let resultado = resultado.expect("con sandbox Linux sí corre");
+        assert_eq!(resultado.sandbox_aplicado, "landlock+seccomp");
+        assert!(resultado.aislamiento_fuerte_aplicado);
+        assert_eq!(salida, "hola\n");
+    } else {
+        assert!(
+            matches!(
+                resultado,
+                Err(ErrorShield::AislamientoFuerteNoDisponible(_))
+            ),
+            "{resultado:?}"
+        );
+        assert_eq!(salida, "");
+    }
 }
 
 #[test]
@@ -274,7 +289,7 @@ fn ipc_con_tipo_desconocido_se_rechaza() {
     // listo válido y después un tipo inventado.
     let script = trabajador_falso(
         "desconocido",
-        "printf '\\000\\000\\000\\007listo\\t1\\000\\000\\000\\013inventado\\t1'",
+        "printf '\\000\\000\\000\\017listo\\t3\\tninguno\\000\\000\\000\\013inventado\\t1'",
     );
     correr_con_falso(&script, |_| {});
 }
@@ -286,7 +301,7 @@ fn inundacion_de_mensajes_ipc_se_corta() {
     // corta y el supervisor sobrevive.
     let script = trabajador_falso(
         "inundacion",
-        "printf '\\000\\000\\000\\007listo\\t1'; while true; do printf '\\000\\000\\000\\007salida\\t'; done",
+        "printf '\\000\\000\\000\\017listo\\t3\\tninguno'; while true; do printf '\\000\\000\\000\\007salida\\t'; done",
     );
     correr_con_falso(&script, |opciones| {
         opciones.limite_mensajes = 100;
@@ -347,7 +362,9 @@ fn cli_aislado_ejecuta_hola_mundo_y_deniega_sin_concesion() {
     let millis: i64 = texto.trim().parse().expect("milisegundos Unix");
     assert!(millis > 0);
 
-    // Exigir aislamiento fuerte: fallo cerrado, sin salida.
+    // Exigir aislamiento fuerte: en Linux con Landlock corre con
+    // sandbox (y el broker sigue denegando tiempo sin conceder);
+    // sin sandbox, fallo cerrado sin ejecutar nada.
     let salida = zorc(&[
         "ejecutar",
         "--aislado",
@@ -356,8 +373,13 @@ fn cli_aislado_ejecuta_hola_mundo_y_deniega_sin_concesion() {
     ]);
     assert_eq!(salida.status.code(), Some(1));
     assert_eq!(String::from_utf8_lossy(&salida.stdout), "");
+    let esperado = if zorc::shield::platform::capacidades().aislamiento_fuerte {
+        "capacidad"
+    } else {
+        "no se ejecutó nada"
+    };
     assert!(
-        String::from_utf8_lossy(&salida.stderr).contains("no se ejecutó nada"),
+        String::from_utf8_lossy(&salida.stderr).contains(esperado),
         "{}",
         String::from_utf8_lossy(&salida.stderr)
     );

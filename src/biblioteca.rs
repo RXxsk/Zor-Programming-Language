@@ -13,11 +13,14 @@
 //!
 //! Seguridad, sin exagerar: las rutas del programa son relativas a
 //! una raíz declarada; `..`, rutas absolutas y enlaces simbólicos
-//! que salen de la raíz se rechazan tras canonicalizar. HTTP es
-//! solo `http://` en claro con timeout y límites: **no hay TLS** en
-//! esta etapa (sin dependencias revisadas no se implementa TLS a
-//! mano) y `https://` falla de forma cerrada. Nada de esto está
-//! auditado.
+//! que salen de la raíz se rechazan tras canonicalizar. `http://`
+//! va en claro y `https://` usa TLS de `rustls` con verificación de
+//! certificado y de host contra las raíces públicas de Mozilla
+//! (`webpki-roots`), desde el cierre de parciales de 0.9.0 con
+//! dependencias revisadas (docs/DEPENDENCIAS.md); nada de TLS a
+//! mano. El ejecutable generado por `compilar` no enlaza la
+//! biblioteca TLS y rechaza `https://` de forma cerrada. Nada de
+//! esto está auditado por un tercero.
 
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -208,27 +211,25 @@ pub fn escribir_archivo_delimitado(
         .map_err(|fallo| error_archivo(format!("no se pudo escribir «{ruta}»: {fallo}")))
 }
 
-/// Partes de una URL `http://` ya validada.
+/// Partes de una URL `http://` o `https://` ya validada.
 struct UrlHttp {
     host: String,
     puerto: u16,
     ruta: String,
+    tls: bool,
 }
 
 fn analizar_url(url: &str) -> Result<UrlHttp, ErrorEjecucion> {
-    if let Some(resto) = url.strip_prefix("https://") {
-        let _ = resto;
-        return Err(error_red(
-            "https no está disponible: Zor no incluye TLS en esta etapa \
-             (sin bibliotecas revisadas no se implementa a mano) y la \
-             petición se rechaza de forma cerrada",
-        ));
-    }
-    let resto = url.strip_prefix("http://").ok_or_else(|| {
-        error_red(format!(
-            "URL no admitida: «{url}» (solo http:// con destino declarado)"
-        ))
-    })?;
+    let (resto, tls) = if let Some(resto) = url.strip_prefix("https://") {
+        (resto, true)
+    } else if let Some(resto) = url.strip_prefix("http://") {
+        (resto, false)
+    } else {
+        return Err(error_red(format!(
+            "URL no admitida: «{url}» (solo http:// o https:// con destino declarado)"
+        )));
+    };
+    let puerto_defecto: u16 = if tls { 443 } else { 80 };
     // Etapa 7: ningún carácter de control ni espacio en toda la URL.
     // Antes solo se revisaba la autoridad y un CRLF en la ruta podía
     // partir la petición HTTP (inyección de cabeceras).
@@ -247,7 +248,7 @@ fn analizar_url(url: &str) -> Result<UrlHttp, ErrorEjecucion> {
         .and_then(|r| r.find(']').map(|fin| (r[..fin].to_string(), &r[fin + 1..])))
     {
         let puerto = if cierre.1.is_empty() {
-            80
+            puerto_defecto
         } else if let Some(p) = cierre.1.strip_prefix(':') {
             p.parse::<u16>()
                 .map_err(|_| error_red(format!("puerto inválido en «{url}»")))?
@@ -263,7 +264,7 @@ fn analizar_url(url: &str) -> Result<UrlHttp, ErrorEjecucion> {
                 .map_err(|_| error_red(format!("puerto inválido en «{url}»")))?,
         )
     } else {
-        (autoridad.to_string(), 80)
+        (autoridad.to_string(), puerto_defecto)
     };
     if host.is_empty()
         || !host
@@ -276,8 +277,13 @@ fn analizar_url(url: &str) -> Result<UrlHttp, ErrorEjecucion> {
         host,
         puerto,
         ruta: ruta.to_string(),
+        tls,
     })
 }
+
+/// Flujo de lectura y escritura: TCP en claro o TLS sobre TCP.
+trait LeerEscribir: std::io::Read + std::io::Write {}
+impl<T: std::io::Read + std::io::Write> LeerEscribir for T {}
 
 fn destino_permitido(destinos: &[String], url: &UrlHttp) -> bool {
     destinos.iter().any(|destino| {
@@ -287,11 +293,13 @@ fn destino_permitido(destinos: &[String], url: &UrlHttp) -> bool {
     })
 }
 
-/// `http_obtener(url) -> Texto`: GET HTTP/1.1 en claro, solo a un
-/// destino declarado (`red.conectar a "host"` o `a "host:puerto"`),
-/// con timeout y límite de respuesta. Las redirecciones se
-/// rechazan (no se sigue a otro destino sin declarar) y `https://`
-/// falla de forma cerrada: no hay TLS en esta etapa.
+/// `http_obtener(url) -> Texto`: GET HTTP/1.1, solo a un destino
+/// declarado (`red.conectar a "host"` o `a "host:puerto"`), con
+/// timeout y límite de respuesta. `http://` va en claro;
+/// `https://` usa TLS (`rustls`) con verificación de certificado y
+/// de host (SNI incluido) contra las raíces públicas de Mozilla
+/// (`webpki-roots`). Las redirecciones se rechazan: no se sigue a
+/// otro destino sin declarar.
 ///
 /// # Errores
 ///
@@ -304,6 +312,34 @@ pub fn http_obtener(
     url: &str,
     destinos: &[String],
     timeout: Duration,
+) -> Result<String, ErrorEjecucion> {
+    http_obtener_interno(url, destinos, timeout, None)
+}
+
+/// Como [`http_obtener`], pero verificando TLS solo contra las
+/// raíces DER dadas en vez de las públicas. Existe para pruebas con
+/// un servidor TLS local y certificado autofirmado, y para uso
+/// embebido con una PKI propia; **no** está expuesto a programas Zor
+/// ni a la CLI, que siempre verifican contra las raíces públicas.
+///
+/// # Errores
+///
+/// Los de [`http_obtener`], y `red` si una raíz DER no es válida.
+#[allow(clippy::missing_errors_doc)]
+pub fn http_obtener_con_raices_tls(
+    url: &str,
+    destinos: &[String],
+    timeout: Duration,
+    raices_der: &[Vec<u8>],
+) -> Result<String, ErrorEjecucion> {
+    http_obtener_interno(url, destinos, timeout, Some(raices_der))
+}
+
+fn http_obtener_interno(
+    url: &str,
+    destinos: &[String],
+    timeout: Duration,
+    raices_tls: Option<&[Vec<u8>]>,
 ) -> Result<String, ErrorEjecucion> {
     let url_http = analizar_url(url)?;
     if !destino_permitido(destinos, &url_http) {
@@ -336,7 +372,7 @@ pub fn http_obtener(
             Err(fallo) => ultimo_error = Some(fallo),
         }
     }
-    let mut flujo = flujo.ok_or_else(|| {
+    let flujo_tcp = flujo.ok_or_else(|| {
         error_red(format!(
             "no se pudo conectar con «{}:{}»: {}",
             url_http.host,
@@ -344,11 +380,22 @@ pub fn http_obtener(
             ultimo_error.map_or_else(|| "sin direcciones".to_string(), |e| e.to_string())
         ))
     })?;
-    flujo
+    flujo_tcp
         .set_read_timeout(Some(timeout))
-        .and_then(|()| flujo.set_write_timeout(Some(timeout)))
+        .and_then(|()| flujo_tcp.set_write_timeout(Some(timeout)))
         .map_err(|fallo| error_red(format!("no se pudo fijar el timeout: {fallo}")))?;
-    let host_cabecera = if url_http.puerto == 80 {
+    // https: TLS con verificación de certificado y host (SNI con el
+    // host de la URL) sobre el mismo TCP y los mismos timeouts. Un
+    // certificado inválido o de otro host hace fallar el handshake
+    // al escribir/leer, con error `red`, sin enviar la petición en
+    // claro ni degradar a http.
+    let mut flujo: Box<dyn LeerEscribir> = if url_http.tls {
+        Box::new(flujo_tls(flujo_tcp, &url_http.host, raices_tls)?)
+    } else {
+        Box::new(flujo_tcp)
+    };
+    let puerto_defecto: u16 = if url_http.tls { 443 } else { 80 };
+    let host_cabecera = if url_http.puerto == puerto_defecto {
         url_http.host.clone()
     } else {
         format!("{}:{}", url_http.host, url_http.puerto)
@@ -365,19 +412,30 @@ pub fn http_obtener(
     let mut respuesta = Vec::new();
     let mut bufer = [0_u8; 8192];
     loop {
-        let leidos = flujo.read(&mut bufer).map_err(|fallo| {
-            if fallo.kind() == std::io::ErrorKind::WouldBlock
-                || fallo.kind() == std::io::ErrorKind::TimedOut
-            {
-                error_red(format!(
-                    "la petición a «{}» superó el timeout de {} ms",
-                    url_http.host,
-                    timeout.as_millis()
-                ))
-            } else {
-                error_red(format!("fallo al leer la respuesta: {fallo}"))
+        let leidos = match flujo.read(&mut bufer) {
+            Ok(leidos) => leidos,
+            Err(fallo) => {
+                // TLS sin close_notify tras un cuerpo ya completo
+                // (Content-Length cumplido o chunked terminado): la
+                // respuesta es válida, no un error de red.
+                if respuesta_esta_completa(&respuesta) {
+                    break;
+                }
+                return Err(
+                    if fallo.kind() == std::io::ErrorKind::WouldBlock
+                        || fallo.kind() == std::io::ErrorKind::TimedOut
+                    {
+                        error_red(format!(
+                            "la petición a «{}» superó el timeout de {} ms",
+                            url_http.host,
+                            timeout.as_millis()
+                        ))
+                    } else {
+                        error_red(format!("fallo al leer la respuesta: {fallo}"))
+                    },
+                );
             }
-        })?;
+        };
         if leidos == 0 {
             break;
         }
@@ -427,6 +485,68 @@ pub fn http_obtener(
         ));
     }
     Ok(cuerpo)
+}
+
+/// Si la respuesta ya trae cabeceras completas y el cuerpo entero
+/// según `Content-Length` o el terminador chunked.
+fn respuesta_esta_completa(respuesta: &[u8]) -> bool {
+    let texto = String::from_utf8_lossy(respuesta);
+    let Some((cabeceras, cuerpo)) = texto.split_once("\r\n\r\n") else {
+        return false;
+    };
+    for linea in cabeceras.lines() {
+        let minusculas = linea.to_ascii_lowercase();
+        if let Some(valor) = minusculas.strip_prefix("content-length:") {
+            if let Ok(esperado) = valor.trim().parse::<usize>() {
+                return cuerpo.len() >= esperado;
+            }
+        }
+        if minusculas.starts_with("transfer-encoding:") && minusculas.contains("chunked") {
+            return cuerpo.ends_with("0\r\n\r\n") || cuerpo.contains("\r\n0\r\n");
+        }
+    }
+    false
+}
+
+/// Envuelve el TCP en TLS de cliente (`rustls`, proveedor `ring`):
+/// raíces públicas de Mozilla salvo raíces DER explícitas (pruebas),
+/// SNI y verificación de host con el host de la URL.
+fn flujo_tls(
+    flujo_tcp: TcpStream,
+    host: &str,
+    raices_tls: Option<&[Vec<u8>]>,
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, ErrorEjecucion> {
+    let mut raices = rustls::RootCertStore::empty();
+    match raices_tls {
+        Some(der) => {
+            for certificado in der {
+                raices
+                    .add(rustls_pki_types::CertificateDer::from(certificado.clone()))
+                    .map_err(|fallo| error_red(format!("raíz TLS no válida: {fallo}")))?;
+            }
+        }
+        None => {
+            raices.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        }
+    }
+    // ring como proveedor criptográfico de rustls: no ofrece
+    // algoritmos post-cuánticos (de ahí el aviso de deprecación de
+    // rustls), limitación aceptada y documentada en
+    // docs/DEPENDENCIAS.md; TLS 1.2/1.3 clásico verificado.
+    #[allow(deprecated)]
+    let configuracion = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|fallo| error_red(format!("TLS no disponible: {fallo}")))?
+    .with_root_certificates(raices)
+    .with_no_client_auth();
+    let nombre_servidor = rustls_pki_types::ServerName::try_from(host.to_string())
+        .map_err(|_| error_red(format!("host no válido para TLS: «{host}»")))?;
+    let conexion =
+        rustls::ClientConnection::new(std::sync::Arc::new(configuracion), nombre_servidor)
+            .map_err(|fallo| error_red(format!("no se pudo iniciar TLS con «{host}»: {fallo}")))?;
+    Ok(rustls::StreamOwned::new(conexion, flujo_tcp))
 }
 
 fn decodificar_chunked(cuerpo: &str) -> Result<String, ErrorEjecucion> {
@@ -557,15 +677,16 @@ mod pruebas {
         let error = http_obtener(&url, &["ejemplo.com".to_string()], Duration::from_secs(2))
             .expect_err("denegado");
         assert_eq!(error.categoria, "capacidad");
-        // https: fallo cerrado, sin TLS casero.
+        // https a un destino no declarado: capacidad, sin conectar.
+        // El TLS real se prueba en tests/seguridad_cierre.rs con un
+        // servidor local y certificado autofirmado.
         let error = http_obtener(
             "https://127.0.0.1/saludo",
-            &["127.0.0.1".to_string()],
+            &["ejemplo.com".to_string()],
             Duration::from_secs(2),
         )
-        .expect_err("https rechazado");
-        assert_eq!(error.categoria, "red");
-        assert!(error.mensaje.contains("TLS"));
+        .expect_err("https no declarado");
+        assert_eq!(error.categoria, "capacidad");
     }
 
     #[test]

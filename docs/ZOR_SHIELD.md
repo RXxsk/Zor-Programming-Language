@@ -1,9 +1,10 @@
 # Zor Shield: aislamiento y capacidades
 
-**Estado (Etapas 5–6, `zorc` 0.6.0):** implementado y probado en Linux
-como separación de proceso con broker de capacidades, IPC validado
-y límites del supervisor. **No** es aislamiento fuerte del sistema
-operativo en ninguna plataforma todavía y **no** está auditado.
+**Estado (`zorc` 0.9.0):** implementado y probado en Linux como
+separación de proceso con broker de capacidades, IPC validado y
+límites del supervisor, con sandbox del SO (Landlock + seccomp)
+cuando el kernel ofrece Landlock. En Windows/macOS no hay sandbox
+todavía y **no** está auditado externamente.
 Detalle honesto de qué hay y qué no: [ETAPA_5.md](ETAPA_5.md) y
 [ETAPA_6.md](ETAPA_6.md).
 
@@ -28,7 +29,7 @@ privilegio. Sus componentes:
   cuya API existe. Desde la Etapa 6 atiende `tiempo_actual` y
   `esperar` (`tiempo.consultar`), `leer_archivo`/`escribir_archivo`
   delimitados por la raíz declarada y `http_obtener` solo a destinos
-  declarados (HTTP en claro; `https://` se rechaza sin TLS). El hijo
+  declarados (HTTP en claro y HTTPS con TLS verificado). El hijo
   nunca toca el sistema de archivos ni abre sockets. Cámara,
   micrófono, pantalla y `proceso.crear` se siguen denegando aunque
   se declaren y concedan.
@@ -37,11 +38,10 @@ privilegio. Sus componentes:
   estricta de cada marco, límites de tamaño, número y ritmo. Solo
   valores serializables cruzan la frontera; los préstamos, nunca.
 - **Adaptadores de plataforma**: declaran qué controles aplica cada
-  sistema operativo. En esta etapa ninguno aplica sandbox del SO
-  (namespaces/seccomp/Landlock en Linux, AppContainer/ACL/Job
-  Objects en Windows, sandbox/entitlements en macOS): se detecta su
-  presencia donde es viable sin `unsafe` ni dependencias, pero no
-  se activan y no se finge que estén activos.
+  sistema operativo. Desde 0.9.0 Linux aplica Landlock y seccomp en
+  el trabajador si el kernel ofrece Landlock; Windows
+  (AppContainer/ACL/Job Objects) y macOS (sandbox/entitlements)
+  siguen sin implementar y no se finge que estén activos.
 
 ## Reglas que no se negocian
 

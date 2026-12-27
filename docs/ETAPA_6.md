@@ -191,3 +191,45 @@ en `ejemplos/canales.zor`; pruebas en
 Siguen parciales y sin marcar: TLS, criptografía de alto nivel,
 firmas y el sandbox del sistema operativo (Etapa 5), que exigen
 decisión sobre dependencias revisadas o trabajo por plataforma.
+
+## Cierre con dependencias revisadas (0.9.0)
+
+Autorizadas por el autor el 2026-12-26. Detalle de dependencias,
+licencias y auditoría OSV/RustSec en
+[DEPENDENCIAS.md](DEPENDENCIAS.md); especificación 3.0.0 (§11.3,
+§12.2 y §13 ampliadas sin cambios incompatibles).
+
+**TLS.** `http_obtener` acepta `https://` con rustls: verificación de
+certificado y host contra raíces de Mozilla, SNI, y los mismos
+destino declarado, timeout y límites que HTTP. Paridad runtime y
+broker; el ejecutable generado rechaza `https://` de forma cerrada
+(no enlaza la biblioteca TLS). Pruebas con servidor TLS local y raíz
+inyectada solo en pruebas, rechazo de raíz pública ante autofirmado
+y de host distinto (`tests/seguridad_cierre.rs`); ningún test usa
+internet.
+
+**Criptografía.** `resumen_sha256`, `autenticar_hmac`,
+`verificar_hmac`, `cifrar`/`descifrar` (XChaCha20-Poly1305, nonce
+aleatorio antepuesto), `generar_clave` y `aleatorio_seguro`, sin
+capacidad y con errores tipados `cripto`/`limite`. Vectores SHA-256
+FIPS y Ed25519 RFC 8032 en pruebas unitarias. Runtime y modo
+aislado (dentro del trabajador, también bajo sandbox); el ejecutable
+generado falla de forma cerrada.
+
+**Firmas.** `zorc claves generar <ruta>` (0600, sin sobrescribir,
+nunca imprime la privada) y `zorc paquetes firmar --clave <ruta>`
+firman `zor.lock` con Ed25519; la verificación se integra en
+`verificar`/`ejecutar`/`compilar`: firma inválida, no se ejecuta.
+`clave_firma` en el manifiesto hace la firma obligatoria y de esa
+clave; sin firma ni clave fijada se mantiene el comportamiento de
+integridad de la Etapa 6. SBOM con el árbol completo de
+dependencias (74 paquetes) y checksums.
+
+**Sandbox Linux (Etapa 5).** Landlock + seccomp en el trabajador
+antes de ejecutar código Zor, con contención probada (sin leer fuera,
+sin escribir, sin sockets directos) y fallo cerrado si se exige
+aislamiento fuerte y no se puede aplicar. Windows/macOS sin sandbox.
+
+En el plan se marcan HTTP con TLS y criptografía; firmas queda
+parcial (actualizaciones, Etapa 9) y adaptadores parcial
+(Windows/macOS). `zorc` sube a 0.9.0.

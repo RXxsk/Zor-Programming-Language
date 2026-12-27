@@ -13,11 +13,13 @@
 //! para detectar cambios accidentales o no revisados en el paquete
 //! local. El SBOM en JSON sigue el formato `CycloneDX` 1.5.
 //!
-//! Precisión importante: el hash SHA-256 de este módulo es un mecanismo
-//! de **integridad local** (detectar que el contenido cambió respecto a
-//! lo bloqueado), no una firma ni criptografía de seguridad. Quien pueda
-//! modificar el paquete también puede regenerar el bloqueo; la confianza
-//! sigue viniendo de revisar el código y de quién controla el proyecto.
+//! Precisión importante: el hash SHA-256 de cada paquete es
+//! **integridad local** (detectar que el contenido cambió respecto a
+//! lo bloqueado). Desde 0.9.0 el bloqueo puede además firmarse con
+//! Ed25519 ([`firmar_bloqueo`]): una firma inválida hace fallar la
+//! verificación y nada se ejecuta. La confianza en una firma exige
+//! conocer la clave pública esperada: el manifiesto puede fijarla con
+//! `clave_firma "..."` y entonces otra clave no verifica.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -50,10 +52,11 @@ pub struct EntradaBloqueo {
 /// Calcula el SHA-256 de `datos` y lo devuelve en hexadecimal en
 /// minúsculas (64 caracteres).
 ///
-/// Implementación propia, sin dependencias, **solo para integridad de
-/// hashes locales**: detectar que un contenido cambió respecto a un
-/// valor bloqueado. No es criptografía de seguridad ni una firma, y no
-/// debe usarse para autenticar origen, contraseñas ni secretos.
+/// Biblioteca revisada `sha2` (`RustCrypto`) desde 0.9.0. Como hash de
+/// paquete es integridad local: detectar que un contenido cambió
+/// respecto a un valor bloqueado. Por sí solo no es una firma ni
+/// autentica origen; para eso está la firma Ed25519 de
+/// [`firmar_bloqueo`].
 #[must_use]
 pub fn sha256_hex(datos: &[u8]) -> String {
     let mut resumen = Sha256::nuevo();
@@ -112,6 +115,107 @@ pub fn generar_bloqueo(base: &Path, manifiesto: &Manifiesto) -> Result<String, S
 /// texto no cumple el formato.
 #[allow(clippy::missing_errors_doc)]
 pub fn analizar_bloqueo(texto: &str) -> Result<Vec<EntradaBloqueo>, String> {
+    Ok(analizar_bloqueo_firmado(texto)?.0)
+}
+
+/// Firma Ed25519 de un `zor.lock`: clave pública y firma, en
+/// hexadecimal, tal como quedan en la sección `[firma]` final.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirmaBloqueo {
+    /// Clave pública Ed25519 (64 dígitos hexadecimales).
+    pub clave_publica: String,
+    /// Firma Ed25519 (128 dígitos hexadecimales) sobre el texto del
+    /// bloqueo anterior a la sección `[firma]`, byte a byte.
+    pub firma: String,
+}
+
+/// Separa el texto firmado (todo lo anterior a la sección `[firma]`)
+/// de la firma, si la hay. La sección debe ser la última y llevar
+/// exactamente `algoritmo`, `clave_publica` y `firma` en ese orden.
+fn separar_firma(texto: &str) -> Result<(&str, Option<FirmaBloqueo>), String> {
+    let Some(indice) = texto.find("\n[firma]\n") else {
+        if texto.contains("[firma]") {
+            return Err(
+                "zor.lock: la sección [firma] debe ser la última, tras una línea en blanco"
+                    .to_string(),
+            );
+        }
+        return Ok((texto, None));
+    };
+    // El texto firmado es todo lo anterior a la línea en blanco que
+    // precede a [firma], byte a byte tal como se firmó.
+    let (firmado, resto) = texto.split_at(indice);
+    let mut lineas = resto.lines();
+    let _ = lineas.next(); // línea en blanco
+    let _ = lineas.next(); // [firma]
+    let mut campos: Vec<(&str, &str)> = Vec::new();
+    for linea in lineas {
+        if linea.is_empty() || linea.starts_with('#') {
+            continue;
+        }
+        let Some((clave, valor)) = linea.split_once(" = ") else {
+            return Err(format!(
+                "zor.lock, sección [firma]: línea no reconocida: «{linea}»"
+            ));
+        };
+        campos.push((clave, valor));
+    }
+    let esperado = ["algoritmo", "clave_publica", "firma"];
+    if campos.len() != esperado.len()
+        || campos
+            .iter()
+            .zip(esperado)
+            .any(|((clave, _), esperado)| *clave != esperado)
+    {
+        return Err(
+            "zor.lock, sección [firma]: se esperaba algoritmo, clave_publica y firma en ese orden"
+                .to_string(),
+        );
+    }
+    let valor = |indice: usize| -> Result<String, String> {
+        desescapar_cadena_bloqueo(campos[indice].1).ok_or_else(|| {
+            format!(
+                "zor.lock, sección [firma]: el valor de «{}» no es una cadena válida",
+                campos[indice].0
+            )
+        })
+    };
+    if valor(0)? != "ed25519" {
+        return Err("zor.lock, sección [firma]: algoritmo no admitido (solo ed25519)".to_string());
+    }
+    let clave_publica = valor(1)?.to_ascii_lowercase();
+    let firma = valor(2)?.to_ascii_lowercase();
+    let hex_valido = |texto: &str, digitos: usize| {
+        texto.len() == digitos && texto.bytes().all(|b| b.is_ascii_hexdigit())
+    };
+    if !hex_valido(&clave_publica, 64) || !hex_valido(&firma, 128) {
+        return Err(
+            "zor.lock, sección [firma]: clave_publica debe tener 64 dígitos hexadecimales y firma 128"
+                .to_string(),
+        );
+    }
+    Ok((
+        firmado,
+        Some(FirmaBloqueo {
+            clave_publica,
+            firma,
+        }),
+    ))
+}
+
+/// Como [`analizar_bloqueo`], devolviendo también la firma Ed25519 si
+/// el bloqueo la lleva. Analizar no verifica la firma: eso lo hace
+/// [`verificar_bloqueo`].
+///
+/// # Errores
+///
+/// Los de [`analizar_bloqueo`] y de formato de la sección `[firma]`.
+#[allow(clippy::missing_errors_doc)]
+pub fn analizar_bloqueo_firmado(
+    texto: &str,
+) -> Result<(Vec<EntradaBloqueo>, Option<FirmaBloqueo>), String> {
+    let (sin_firma, firma) = separar_firma(texto)?;
+    let texto = sin_firma;
     let mut estado = EstadoBloqueo::EsperandoFormato;
     let mut entradas: Vec<EntradaBloqueo> = Vec::new();
     let mut parcial: Option<EntradaParcial> = None;
@@ -184,13 +288,54 @@ pub fn analizar_bloqueo(texto: &str) -> Result<Vec<EntradaBloqueo>, String> {
                 entradas.push(ultima.completar(numero)?);
             }
             validar_orden_y_unicos(&entradas)?;
-            Ok(entradas)
+            Ok((entradas, firma))
         }
     }
 }
 
+/// Firma el texto de un `zor.lock` con una semilla privada Ed25519
+/// hexadecimal de 32 bytes y devuelve el texto con la sección
+/// `[firma]` final. Si ya llevaba firma, se reemplaza. La firma
+/// cubre el texto anterior byte a byte: cualquier cambio posterior
+/// en paquetes, rutas, versiones o hashes la invalida.
+///
+/// La clave privada es secreta: no debe entrar en el repositorio ni
+/// en registros. Generarla y guardarla es trabajo de la CLI
+/// (`zorc claves generar`), que la escribe con permisos 0600.
+///
+/// # Errores
+///
+/// Mensaje en español si el bloqueo no analiza o la semilla no es
+/// hexadecimal de 32 bytes.
+#[allow(clippy::missing_errors_doc)]
+pub fn firmar_bloqueo(texto: &str, semilla_hex: &str) -> Result<String, String> {
+    let (sin_firma, _) = separar_firma(texto)?;
+    analizar_bloqueo(sin_firma)?;
+    let clave_publica =
+        crate::cripto::clave_publica_de_semilla(semilla_hex).map_err(|error| error.mensaje)?;
+    let mut salida = sin_firma.to_string();
+    if !salida.ends_with('\n') {
+        salida.push('\n');
+    }
+    let firma =
+        crate::cripto::firmar(semilla_hex, salida.as_bytes()).map_err(|error| error.mensaje)?;
+    salida.push_str("\n[firma]\n");
+    let _ = writeln!(salida, "algoritmo = \"ed25519\"");
+    let _ = writeln!(salida, "clave_publica = {}", cadena_bloqueo(&clave_publica));
+    let _ = writeln!(salida, "firma = {}", cadena_bloqueo(&firma));
+    Ok(salida)
+}
+
 /// Verifica que el texto de `zor.lock` coincida con las dependencias
 /// locales actuales del manifiesto y su contenido en disco.
+///
+/// Si el bloqueo lleva firma Ed25519, se verifica sobre el texto
+/// firmado: firma inválida o manipulada es error y nada debe
+/// ejecutarse. Si el manifiesto fija `clave_firma`, la firma es
+/// obligatoria y debe ser de esa clave; sin fijarla, una firma
+/// válida de cualquier clave pasa y la confianza exige comparar la
+/// clave pública por otro canal. Sin firma ni clave fijada se
+/// mantiene el comportamiento de integridad local de la Etapa 6.
 ///
 /// Regenera las entradas desde `base` y `manifiesto` y las compara con
 /// las bloqueadas. Si todo coincide, devuelve las entradas verificadas.
@@ -208,8 +353,41 @@ pub fn verificar_bloqueo(
     bloqueo: &str,
 ) -> Result<Vec<EntradaBloqueo>, String> {
     let actuales = entradas_actuales(base, manifiesto)?;
-    let bloqueadas =
-        analizar_bloqueo(bloqueo).map_err(|error| format!("el bloqueo no es válido: {error}"))?;
+    let (bloqueadas, firma) = analizar_bloqueo_firmado(bloqueo)
+        .map_err(|error| format!("el bloqueo no es válido: {error}"))?;
+    match (&firma, &manifiesto.clave_firma) {
+        (None, Some(_)) => {
+            return Err("el manifiesto fija clave_firma y zor.lock no lleva firma: \
+                 fírmalo con «zorc paquetes firmar»"
+                .to_string());
+        }
+        (Some(firma), esperada) => {
+            if let Some(esperada) = esperada {
+                if &firma.clave_publica != esperada {
+                    return Err(format!(
+                        "zor.lock está firmado con la clave {} y el manifiesto fija {}: \
+                         firma no confiable, no se ejecuta nada",
+                        firma.clave_publica, esperada
+                    ));
+                }
+            }
+            let (firmado, _) = separar_firma(bloqueo)?;
+            let valida = crate::cripto::verificar_firma(
+                &firma.clave_publica,
+                firmado.as_bytes(),
+                &firma.firma,
+            )
+            .map_err(|error| error.mensaje)?;
+            if !valida {
+                return Err(
+                    "la firma Ed25519 de zor.lock no es válida (bloqueo manipulado o \
+                     firma de otro contenido): no se ejecuta nada"
+                        .to_string(),
+                );
+            }
+        }
+        (None, None) => {}
+    }
 
     let actuales_por_nombre: BTreeMap<&str, &EntradaBloqueo> = actuales
         .iter()
@@ -278,18 +456,31 @@ pub fn sbom_json(nombre: &str, version: &str, componentes: &[EntradaBloqueo]) ->
 
 /// SBOM de la propia herramienta `zorc`, en `CycloneDX` 1.5.
 ///
-/// Declara la versión de la implementación, la licencia MIT y, de forma
-/// explícita, que no tiene dependencias externas: la lista de
-/// componentes va vacía porque `zorc` se construye solo con la
-/// biblioteca estándar de Rust.
+/// Desde 0.9.0 `zorc` tiene dependencias revisadas: el SBOM lista el
+/// árbol completo fijado en `Cargo.lock` (directas y transitivas, de
+/// compilación, desarrollo y otras plataformas) con versión,
+/// licencia declarada y checksum SHA-256 de crates.io, desde el
+/// inventario de [`crate::dependencias::DEPENDENCIAS_ZORC`].
 #[must_use]
 pub fn sbom_zorc() -> String {
+    let componentes: Vec<EntradaBloqueo> = crate::dependencias::DEPENDENCIAS_ZORC
+        .iter()
+        .map(|(nombre, version, licencia, checksum)| EntradaBloqueo {
+            nombre: (*nombre).to_string(),
+            ruta: format!("crates.io; licencia {licencia}"),
+            version: (*version).to_string(),
+            hash: (*checksum).to_string(),
+        })
+        .collect();
     sbom_json_interno(
         "zorc",
         crate::VERSION_IMPLEMENTACION,
-        &[],
+        &componentes,
         Some("MIT"),
-        &[("dependencias externas", "ninguna")],
+        &[(
+            "dependencias externas",
+            "revisadas y auditadas; ver docs/DEPENDENCIAS.md",
+        )],
     )
 }
 
@@ -840,7 +1031,12 @@ fn sbom_json_interno(
             json.push_str("      \"properties\": [\n");
             json.push_str("        {\n");
             json.push_str("          \"name\": \"zor:procedencia\",\n");
-            json.push_str("          \"value\": \"local\"\n");
+            let procedencia = if componente.ruta.starts_with("crates.io") {
+                "crates.io"
+            } else {
+                "local"
+            };
+            let _ = writeln!(json, "          \"value\": {}", cadena_json(procedencia));
             json.push_str("        },\n");
             json.push_str("        {\n");
             json.push_str("          \"name\": \"zor:ruta\",\n");
@@ -892,196 +1088,25 @@ fn a_hexadecimal(bytes: &[u8]) -> String {
 }
 
 /// Constantes de ronda de SHA-256 (FIPS 180-4).
-const CONSTANTES_SHA256: [u32; 64] = [
-    0x428a_2f98,
-    0x7137_4491,
-    0xb5c0_fbcf,
-    0xe9b5_dba5,
-    0x3956_c25b,
-    0x59f1_11f1,
-    0x923f_82a4,
-    0xab1c_5ed5,
-    0xd807_aa98,
-    0x1283_5b01,
-    0x2431_85be,
-    0x550c_7dc3,
-    0x72be_5d74,
-    0x80de_b1fe,
-    0x9bdc_06a7,
-    0xc19b_f174,
-    0xe49b_69c1,
-    0xefbe_4786,
-    0x0fc1_9dc6,
-    0x240c_a1cc,
-    0x2de9_2c6f,
-    0x4a74_84aa,
-    0x5cb0_a9dc,
-    0x76f9_88da,
-    0x983e_5152,
-    0xa831_c66d,
-    0xb003_27c8,
-    0xbf59_7fc7,
-    0xc6e0_0bf3,
-    0xd5a7_9147,
-    0x06ca_6351,
-    0x1429_2967,
-    0x27b7_0a85,
-    0x2e1b_2138,
-    0x4d2c_6dfc,
-    0x5338_0d13,
-    0x650a_7354,
-    0x766a_0abb,
-    0x81c2_c92e,
-    0x9272_2c85,
-    0xa2bf_e8a1,
-    0xa81a_664b,
-    0xc24b_8b70,
-    0xc76c_51a3,
-    0xd192_e819,
-    0xd699_0624,
-    0xf40e_3585,
-    0x106a_a070,
-    0x19a4_c116,
-    0x1e37_6c08,
-    0x2748_774c,
-    0x34b0_bcb5,
-    0x391c_0cb3,
-    0x4ed8_aa4a,
-    0x5b9c_ca4f,
-    0x682e_6ff3,
-    0x748f_82ee,
-    0x78a5_636f,
-    0x84c8_7814,
-    0x8cc7_0208,
-    0x90be_fffa,
-    0xa450_6ceb,
-    0xbef9_a3f7,
-    0xc671_78f2,
-];
-
-/// SHA-256 incremental (FIPS 180-4), solo para integridad local; ver
-/// [`sha256_hex`].
-struct Sha256 {
-    estado: [u32; 8],
-    bufer: [u8; 64],
-    en_bufer: usize,
-    total: u64,
-}
+/// SHA-256 incremental de la biblioteca revisada `sha2`
+/// (`RustCrypto`), para el hash de integridad de paquetes y
+/// [`sha256_hex`]. Desde 0.9.0 ya no hay SHA-256 propio.
+struct Sha256(sha2::Sha256);
 
 impl Sha256 {
     fn nuevo() -> Self {
-        Self {
-            estado: [
-                0x6a09_e667,
-                0xbb67_ae85,
-                0x3c6e_f372,
-                0xa54f_f53a,
-                0x510e_527f,
-                0x9b05_688c,
-                0x1f83_d9ab,
-                0x5be0_cd19,
-            ],
-            bufer: [0; 64],
-            en_bufer: 0,
-            total: 0,
-        }
+        use sha2::Digest as _;
+        Self(sha2::Sha256::new())
     }
 
-    fn actualizar(&mut self, mut datos: &[u8]) {
-        self.total = self
-            .total
-            .saturating_add(u64::try_from(datos.len()).unwrap_or(u64::MAX));
-        if self.en_bufer > 0 {
-            let faltan = 64 - self.en_bufer;
-            let tomar = faltan.min(datos.len());
-            self.bufer[self.en_bufer..self.en_bufer + tomar].copy_from_slice(&datos[..tomar]);
-            self.en_bufer += tomar;
-            datos = &datos[tomar..];
-            if self.en_bufer == 64 {
-                let bloque = self.bufer;
-                self.procesar_bloque(&bloque);
-                self.en_bufer = 0;
-            }
-        }
-        while datos.len() >= 64 {
-            let (bloque, resto) = datos.split_at(64);
-            let mut copia = [0_u8; 64];
-            copia.copy_from_slice(bloque);
-            self.procesar_bloque(&copia);
-            datos = resto;
-        }
-        if !datos.is_empty() {
-            self.bufer[..datos.len()].copy_from_slice(datos);
-            self.en_bufer = datos.len();
-        }
+    fn actualizar(&mut self, datos: &[u8]) {
+        use sha2::Digest as _;
+        self.0.update(datos);
     }
 
-    fn finalizar(mut self) -> [u8; 32] {
-        let bits = self.total.wrapping_mul(8);
-        self.actualizar(&[0x80]);
-        while self.en_bufer != 56 {
-            self.actualizar(&[0]);
-        }
-        self.actualizar(&bits.to_be_bytes());
-        let mut salida = [0_u8; 32];
-        for (indice, palabra) in self.estado.iter().enumerate() {
-            salida[indice * 4..indice * 4 + 4].copy_from_slice(&palabra.to_be_bytes());
-        }
-        salida
-    }
-
-    fn procesar_bloque(&mut self, bloque: &[u8; 64]) {
-        let mut palabras = [0_u32; 64];
-        for (indice, palabra) in palabras.iter_mut().take(16).enumerate() {
-            let base = indice * 4;
-            *palabra = (u32::from(bloque[base]) << 24)
-                | (u32::from(bloque[base + 1]) << 16)
-                | (u32::from(bloque[base + 2]) << 8)
-                | u32::from(bloque[base + 3]);
-        }
-        for indice in 16..64 {
-            let anterior = palabras[indice - 15];
-            let sigma0 = anterior.rotate_right(7) ^ anterior.rotate_right(18) ^ (anterior >> 3);
-            let reciente = palabras[indice - 2];
-            let sigma1 = reciente.rotate_right(17) ^ reciente.rotate_right(19) ^ (reciente >> 10);
-            palabras[indice] = palabras[indice - 16]
-                .wrapping_add(sigma0)
-                .wrapping_add(palabras[indice - 7])
-                .wrapping_add(sigma1);
-        }
-
-        let [mut alfa, mut beta, mut gamma, mut delta, mut epsilon, mut zeta, mut eta, mut theta] =
-            self.estado;
-        for indice in 0..64 {
-            let suma1 =
-                epsilon.rotate_right(6) ^ epsilon.rotate_right(11) ^ epsilon.rotate_right(25);
-            let eleccion = (epsilon & zeta) ^ ((!epsilon) & eta);
-            let temporal1 = theta
-                .wrapping_add(suma1)
-                .wrapping_add(eleccion)
-                .wrapping_add(CONSTANTES_SHA256[indice])
-                .wrapping_add(palabras[indice]);
-            let suma0 = alfa.rotate_right(2) ^ alfa.rotate_right(13) ^ alfa.rotate_right(22);
-            let mayoria = (alfa & beta) ^ (alfa & gamma) ^ (beta & gamma);
-            let temporal2 = suma0.wrapping_add(mayoria);
-
-            theta = eta;
-            eta = zeta;
-            zeta = epsilon;
-            epsilon = delta.wrapping_add(temporal1);
-            delta = gamma;
-            gamma = beta;
-            beta = alfa;
-            alfa = temporal1.wrapping_add(temporal2);
-        }
-        self.estado[0] = self.estado[0].wrapping_add(alfa);
-        self.estado[1] = self.estado[1].wrapping_add(beta);
-        self.estado[2] = self.estado[2].wrapping_add(gamma);
-        self.estado[3] = self.estado[3].wrapping_add(delta);
-        self.estado[4] = self.estado[4].wrapping_add(epsilon);
-        self.estado[5] = self.estado[5].wrapping_add(zeta);
-        self.estado[6] = self.estado[6].wrapping_add(eta);
-        self.estado[7] = self.estado[7].wrapping_add(theta);
+    fn finalizar(self) -> [u8; 32] {
+        use sha2::Digest as _;
+        self.0.finalize().into()
     }
 }
 
@@ -1411,6 +1436,7 @@ mod pruebas {
             aplicacion: "Prueba".to_string(),
             modulos: Vec::new(),
             dependencias,
+            clave_firma: None,
         }
     }
 
@@ -1621,7 +1647,7 @@ mod pruebas {
     }
 
     #[test]
-    fn sbom_de_zorc_declara_mit_y_sin_dependencias() {
+    fn sbom_de_zorc_declara_mit_y_dependencias_revisadas() {
         let json = sbom_zorc();
         assert!(json.contains("\"name\": \"zorc\""), "{json}");
         assert!(
@@ -1633,7 +1659,15 @@ mod pruebas {
         );
         assert!(json.contains("\"id\": \"MIT\""), "{json}");
         assert!(json.contains("dependencias externas"), "{json}");
-        assert!(json.contains("\"value\": \"ninguna\""), "{json}");
-        assert!(json.contains("\"components\": []"), "{json}");
+        // Árbol completo de Cargo.lock con licencias y checksums.
+        for nombre in ["rustls", "ed25519-dalek", "landlock", "seccompiler"] {
+            assert!(json.contains(&format!("\"name\": \"{nombre}\"")), "{json}");
+        }
+        assert!(json.contains("licencia"), "{json}");
+        assert_eq!(
+            json.matches("\"type\": \"library\"").count(),
+            crate::dependencias::DEPENDENCIAS_ZORC.len(),
+            "{json}"
+        );
     }
 }

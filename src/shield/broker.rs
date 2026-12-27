@@ -11,7 +11,7 @@
 //! capacidad: `tiempo_actual`/`esperar` (`tiempo.consultar`),
 //! `leer_archivo`/`escribir_archivo` (archivos delimitados por la
 //! raíz declarada) y `http_obtener` (`red.conectar`, solo HTTP en
-//! claro a destinos declarados; sin TLS en esta etapa). El hijo
+//! claro y HTTPS con TLS verificado, a destinos declarados). El hijo
 //! nunca toca el sistema de archivos ni la red: pide por IPC y el
 //! supervisor ejecuta la operación delimitada. Cámara, micrófono,
 //! pantalla y procesos no tienen API y se deniegan aunque se

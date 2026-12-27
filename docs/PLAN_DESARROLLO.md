@@ -47,32 +47,35 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Broker de capacidades de mínimo privilegio.
 - [x] IPC tipado, validado y limitado.
 - [x] Supervisor de procesos y límites de recursos.
-- [ ] Adaptadores Linux, Windows y macOS. (Parcial en la Etapa 5:
-  adaptadores con detección y degradación segura; Linux aplica
-  separación de proceso, broker y límites, pero ningún sistema
-  operativo aplica todavía su sandbox fuerte y Windows/macOS no
-  están implementados ni probados. Véase `docs/ETAPA_5.md`.)
+- [ ] Adaptadores Linux, Windows y macOS. (Parcial: Linux aplica
+  sandbox fuerte desde 0.9.0 —Landlock y seccomp en el trabajador,
+  con pruebas de contención— cuando el kernel ofrece Landlock;
+  Windows/macOS siguen sin sandbox implementado ni probado y
+  exigir aislamiento fuerte allí falla de forma cerrada. Véase
+  `docs/ETAPA_5.md`.)
 - [x] Pruebas de acceso denegado, contención y escape.
 - [x] Degradación segura si el sandbox no está disponible.
 
 ## Etapa 6 — Biblioteca y cadena de suministro
 - [x] Archivos con permisos y rutas delimitadas.
-- [ ] HTTP con TLS, timeout y límites. (Parcial: HTTP en claro con
-  timeout, límites y destinos declarados; sin TLS —`https://` se
-  rechaza de forma cerrada— hasta introducir una biblioteca revisada.
-  Véase docs/ETAPA_6.md.)
+- [x] HTTP con TLS, timeout y límites. (`https://` con verificación
+  de certificado y host vía rustls desde 0.9.0, en runtime y broker;
+  el ejecutable generado lo rechaza de forma cerrada. Véase
+  docs/ETAPA_6.md y docs/DEPENDENCIAS.md.)
 - [x] Tiempo, colecciones y concurrencia. (`esperar`, `agregar` y
   `contiene`, y canales acotados con transferencia de propiedad
   `crear_canal`/`enviar`/`recibir`/`cerrar_canal` en el cierre de
   parciales de la Etapa 6, `zorc` 0.8.0; véase docs/ETAPA_6.md.)
-- [ ] Criptografía de alto nivel mediante bibliotecas revisadas.
-  (Sin implementar: cero dependencias externas en esta etapa; no se
-  implementan primitivas a mano como seguridad.)
+- [x] Criptografía de alto nivel mediante bibliotecas revisadas.
+  (Desde 0.9.0: SHA-256, HMAC, XChaCha20-Poly1305 y aleatorio
+  seguro, en runtime y modo aislado; el ejecutable generado falla
+  de forma cerrada. Véase docs/DEPENDENCIAS.md.)
 - [x] Gestor de paquetes, lockfile, hashes y procedencia. (La
   importación de tareas con `usar <paquete>` se cerró en 0.8.0.)
 - [ ] Firmas de paquetes/actualizaciones y SBOM. (Parcial: SBOM
-  CycloneDX de `zorc` y del proyecto implementado; firmas no, sin
-  biblioteca revisada. Un hash no es una firma.)
+  CycloneDX con el árbol completo de dependencias y firma Ed25519
+  de `zor.lock` desde 0.9.0; las firmas de actualizaciones son de
+  la Etapa 9.)
 - [x] Auditoría de dependencias.
 
 ## Etapa 7 — Calidad y auditoría

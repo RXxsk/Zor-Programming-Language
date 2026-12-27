@@ -5,18 +5,19 @@
 //! (`nuevo`, `compilar`, `ejecutar`, `paquetes`, `sbom`,
 //! `--version`, Etapa 4), Zor Shield (Etapa 5: supervisor, broker
 //! de capacidades e IPC validado, en [`shield`]) y biblioteca y
-//! cadena de suministro (Etapa 6: archivos delimitados y HTTP en
-//! claro en [`biblioteca`], paquetes locales con `zor.lock` y SBOM
-//! en [`paquetes`], con canales e importación de tareas cerrados en
-//! 0.8.0) y calidad (Etapa 7: fuzzing determinista en
+//! cadena de suministro (Etapa 6: archivos delimitados y HTTP/HTTPS
+//! en [`biblioteca`], paquetes locales con `zor.lock` firmado y SBOM
+//! en [`paquetes`], criptografía en [`cripto`] y dependencias
+//! revisadas desde 0.9.0) y calidad (Etapa 7: fuzzing determinista en
 //! [`fuzzing`] y auditoría interna; la externa sigue pendiente)
 //! implementados según la especificación
 //! formal de la Etapa 1 (`docs/ESPECIFICACION.md`). La API de
 //! ejecución vive en [`runtime`] y la de generación en [`codegen`].
 //! Zor Shield separa el programa en un proceso hijo con broker y
-//! límites del supervisor, pero no aplica aislamiento fuerte del
-//! sistema operativo; un ejecutable generado corre con los
-//! permisos del usuario, sin sandbox.
+//! límites del supervisor; en Linux con Landlock aplica además
+//! sandbox del SO (Landlock y seccomp), y en Windows/macOS no hay
+//! sandbox todavía. Un ejecutable generado corre con los permisos
+//! del usuario, sin sandbox.
 //!
 //! Principio de precisión del README: no presentar una característica
 //! como implementada, probada o auditada sin evidencia en el repositorio.
@@ -27,6 +28,8 @@ pub mod ast;
 pub mod biblioteca;
 pub mod capabilities;
 pub mod codegen;
+pub mod cripto;
+pub mod dependencias;
 pub mod fuzzing;
 pub mod lexer;
 pub mod ownership;
@@ -40,7 +43,7 @@ pub mod studio;
 use ast::{Diagnostico, Programa};
 
 /// Versión de la implementación (crate `zorc`).
-pub const VERSION_IMPLEMENTACION: &str = "0.8.0";
+pub const VERSION_IMPLEMENTACION: &str = "0.9.0";
 /// Versión de referencia del diseño del lenguaje Zor.
 pub const VERSION_ESPECIFICACION: &str = "3.0.0";
 
@@ -107,7 +110,9 @@ Uso:
                  [--limite-tiempo-ms <ms>]
     zorc paquetes bloquear [directorio]
     zorc paquetes verificar [directorio]
+    zorc paquetes firmar [directorio] --clave <ruta>
     zorc paquetes sbom [directorio]
+    zorc claves generar <ruta-clave-privada>
     zorc sbom
 
 Comandos:
@@ -125,11 +130,14 @@ Comandos:
                 supervisor de tiempo, salida y mensajes.
     paquetes    Gestor local de paquetes (Etapa 6): bloquear
                 genera zor.lock desde las dependencias locales
-                del manifiesto.zor, verificar comprueba su
-                integridad y sbom emite el SBOM CycloneDX del
-                proyecto. Sin registro remoto ni descargas.
-    sbom        Emite el SBOM CycloneDX de zorc (sin dependencias
-                externas).
+                del manifiesto.zor, firmar lo firma con Ed25519,
+                verificar comprueba integridad y firma, y sbom
+                emite el SBOM CycloneDX del proyecto. Sin
+                registro remoto ni descargas.
+    claves      generar crea una clave privada Ed25519 (permisos
+                0600, sin sobrescribir) e imprime la pública.
+    sbom        Emite el SBOM CycloneDX de zorc con el árbol
+                completo de dependencias revisadas.
 
 Capacidades: si junto al archivo hay un manifiesto.zor, se usa
 para declarar capacidades (o el indicado con --manifiesto).
@@ -138,17 +146,19 @@ Declarar no concede: ninguna capacidad se concede por defecto;
 --conceder tiempo.consultar). En modo --aislado la política es
 declarado ∩ concedido y cada operación con capacidad pasa por el
 broker del supervisor; el proceso hijo no recibe ninguna
-capacidad implícita. Ojo: --aislado es separación de proceso con
-broker y límites, no un sandbox fuerte del sistema operativo
-(sin namespaces/seccomp/Landlock/AppContainer en esta etapa).
---exigir-aislamiento-fuerte falla de forma cerrada sin ejecutar
-nada mientras ese aislamiento no exista. Un ejecutable generado
-con compilar corre con los permisos del usuario, sin Zor Shield.
+capacidad implícita. En Linux con Landlock el hijo se aplica
+además sandbox del SO (Landlock y seccomp); en Windows/macOS o
+sin Landlock no hay sandbox y --exigir-aislamiento-fuerte falla
+de forma cerrada sin ejecutar nada. Un ejecutable generado con
+compilar corre con los permisos del usuario, sin Zor Shield, y
+rechaza https y la criptografía de forma cerrada.
 Biblioteca (Etapa 6): leer_archivo/escribir_archivo solo dentro
 de la raíz declarada (archivos.leer/escribir en «...») y
-concedida; http_obtener solo http:// a destinos declarados
-(red.conectar a «...») y concedidos, con timeout y límites;
-https se rechaza de forma cerrada (sin TLS en esta etapa). Canales
+concedida; http_obtener a destinos declarados (red.conectar a
+«...») y concedidos, con timeout y límites: http:// en claro y
+https:// con TLS verificado (rustls). Criptografía sin capacidad:
+resumen_sha256, autenticar_hmac, verificar_hmac, cifrar,
+descifrar, generar_clave y aleatorio_seguro. Canales
 de concurrencia acotados sin capacidad: crear_canal, enviar
 (mueve el valor), recibir y cerrar_canal. Si el manifiesto declara
 dependencias locales, ejecutar y compilar exigen un zor.lock
@@ -168,9 +178,9 @@ mod pruebas {
 
     #[test]
     fn la_version_indica_implementacion_y_especificacion() {
-        assert_eq!(VERSION_IMPLEMENTACION, "0.8.0");
+        assert_eq!(VERSION_IMPLEMENTACION, "0.9.0");
         assert_eq!(VERSION_ESPECIFICACION, "3.0.0");
-        assert!(version().contains("zorc 0.8.0"));
+        assert!(version().contains("zorc 0.9.0"));
         assert!(version().contains("3.0.0"));
     }
 

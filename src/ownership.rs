@@ -809,6 +809,13 @@ impl Comprobador {
                 | "crear_canal"
                 | "recibir"
                 | "cerrar_canal"
+                | "resumen_sha256"
+                | "autenticar_hmac"
+                | "verificar_hmac"
+                | "cifrar"
+                | "descifrar"
+                | "generar_clave"
+                | "aleatorio_seguro"
         ) {
             for argumento in argumentos {
                 self.expresion(argumento);
@@ -922,13 +929,16 @@ impl Comprobador {
             },
             ClaseExpresion::Llamada { nombre, .. } => match nombre.as_str() {
                 "longitud" | "tiempo_actual" => TipoValor::Simple(Tipo::Entero),
-                "leer_archivo" | "http_obtener" => TipoValor::Simple(Tipo::Texto),
+                "leer_archivo" | "http_obtener" | "resumen_sha256" | "autenticar_hmac"
+                | "cifrar" | "descifrar" | "generar_clave" | "aleatorio_seguro" => {
+                    TipoValor::Simple(Tipo::Texto)
+                }
                 "escribir_archivo" | "esperar" | "enviar" | "cerrar_canal" => {
                     TipoValor::Simple(Tipo::Nulo)
                 }
                 "crear_canal" => TipoValor::Simple(Tipo::Canal),
                 "recibir" => TipoValor::Desconocido,
-                "contiene" => TipoValor::Simple(Tipo::Booleano),
+                "contiene" | "verificar_hmac" => TipoValor::Simple(Tipo::Booleano),
                 "agregar" => TipoValor::Lista(None),
                 "rango" => TipoValor::Lista(Some(Box::new(TipoValor::Simple(Tipo::Entero)))),
                 _ => self

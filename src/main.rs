@@ -103,6 +103,7 @@ fn main() -> ExitCode {
         }
         "nuevo" => comando_nuevo(resto),
         "paquetes" => comando_paquetes(resto),
+        "claves" => comando_claves(resto),
         "sbom" if resto.is_empty() => {
             println!("{}", zorc::paquetes::sbom_zorc());
             ExitCode::SUCCESS
@@ -489,21 +490,91 @@ fn comando_ejecutar_aislado(
     }
 }
 
+/// `claves generar <ruta>`: genera un par Ed25519 para firmar
+/// `zor.lock`. La semilla privada se escribe solo en `<ruta>` con
+/// permisos 0600 (Unix), sin sobrescribir, y nunca se imprime; la
+/// clave pública se imprime para fijarla en el manifiesto con
+/// `clave_firma "..."`.
+fn comando_claves(argumentos: &[String]) -> ExitCode {
+    let [accion, ruta] = argumentos else {
+        return error_uso("uso: zorc claves generar <ruta-clave-privada>");
+    };
+    if accion != "generar" {
+        return error_uso(&format!(
+            "acción de claves desconocida: {accion} (solo generar)"
+        ));
+    }
+    let ruta = Path::new(ruta);
+    if ruta.exists() {
+        return error(&format!(
+            "ya existe {}: no se sobrescribe una clave",
+            ruta.display()
+        ));
+    }
+    let (privada, publica) = zorc::cripto::generar_par_firma();
+    let mut opciones = fs::OpenOptions::new();
+    opciones.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opciones.mode(0o600);
+    }
+    let escritura = opciones.open(ruta).and_then(|mut archivo| {
+        use std::io::Write as _;
+        writeln!(archivo, "{privada}")
+    });
+    match escritura {
+        Ok(()) => {
+            println!(
+                "Clave privada guardada en {} (permisos 0600; no la subas al repositorio)",
+                ruta.display()
+            );
+            println!("Clave pública: {publica}");
+            println!("Fíjala en manifiesto.zor con: clave_firma \"{publica}\"");
+            ExitCode::SUCCESS
+        }
+        Err(fallo) => error(&format!(
+            "no se pudo crear la clave en {}: {fallo}",
+            ruta.display()
+        )),
+    }
+}
+
 /// `paquetes bloquear|verificar|sbom [directorio]`: gestor local de
 /// la Etapa 6. Solo dependencias locales por ruta declaradas en el
 /// manifiesto; sin registro remoto ni descargas.
+#[allow(clippy::too_many_lines)]
 fn comando_paquetes(argumentos: &[String]) -> ExitCode {
-    let (accion, directorio) = match argumentos {
+    // firmar admite --clave <ruta> en cualquier posición tras la acción.
+    let mut clave_firma_ruta: Option<PathBuf> = None;
+    let mut limpios: Vec<String> = Vec::new();
+    let mut iterador = argumentos.iter();
+    while let Some(argumento) = iterador.next() {
+        if argumento == "--clave" {
+            match iterador.next() {
+                Some(ruta) => clave_firma_ruta = Some(PathBuf::from(ruta)),
+                None => return error_uso("--clave exige la ruta de la clave privada"),
+            }
+        } else {
+            limpios.push(argumento.clone());
+        }
+    }
+    let (accion, directorio) = match limpios.as_slice() {
         [accion] => (accion.as_str(), PathBuf::from(".")),
         [accion, directorio] => (accion.as_str(), PathBuf::from(directorio)),
         _ => {
-            return error_uso("uso: zorc paquetes bloquear|verificar|sbom [directorio]");
+            return error_uso(
+                "uso: zorc paquetes bloquear|verificar|firmar|sbom [directorio] [--clave <ruta>]",
+            );
         }
     };
-    if !matches!(accion, "bloquear" | "verificar" | "sbom") {
+    if !matches!(accion, "bloquear" | "verificar" | "firmar" | "sbom") {
         return error_uso(&format!(
-            "acción de paquetes desconocida: {accion} (bloquear, verificar o sbom)"
+            "acción de paquetes desconocida: {accion} (bloquear, verificar, firmar o sbom)"
         ));
+    }
+    if accion != "firmar" && clave_firma_ruta.is_some() {
+        return error_uso("--clave solo se usa con «paquetes firmar»");
     }
     let ruta_manifiesto = directorio.join("manifiesto.zor");
     let texto = match leer_texto_limitado(&ruta_manifiesto, LIMITE_BYTES_MANIFIESTO) {
@@ -545,12 +616,75 @@ fn comando_paquetes(argumentos: &[String]) -> ExitCode {
             };
             match zorc::paquetes::verificar_bloqueo(&directorio, &manifiesto, &bloqueo) {
                 Ok(entradas) => {
-                    println!(
-                        "Bloqueo íntegro: {} dependencias verificadas",
-                        entradas.len()
-                    );
+                    let firma = zorc::paquetes::analizar_bloqueo_firmado(&bloqueo)
+                        .ok()
+                        .and_then(|(_, firma)| firma);
+                    match firma {
+                        Some(firma) => println!(
+                            "Bloqueo íntegro y firmado (Ed25519, clave {}): {} dependencias verificadas",
+                            firma.clave_publica,
+                            entradas.len()
+                        ),
+                        None => println!(
+                            "Bloqueo íntegro: {} dependencias verificadas",
+                            entradas.len()
+                        ),
+                    }
                     ExitCode::SUCCESS
                 }
+                Err(mensaje) => error(&mensaje),
+            }
+        }
+        "firmar" => {
+            let Some(ruta_clave) = clave_firma_ruta else {
+                return error_uso(
+                    "uso: zorc paquetes firmar [directorio] --clave <ruta-clave-privada>",
+                );
+            };
+            let semilla = match leer_texto_limitado(&ruta_clave, 4096) {
+                Ok(texto) => texto.trim().to_string(),
+                Err(mensaje) => return error(&mensaje),
+            };
+            let publica = match zorc::cripto::clave_publica_de_semilla(&semilla) {
+                Ok(publica) => publica,
+                Err(fallo) => return error(&fallo.mensaje),
+            };
+            if let Some(fijada) = &manifiesto.clave_firma {
+                if fijada != &publica {
+                    return error(&format!(
+                        "la clave {publica} no es la fijada en el manifiesto ({fijada}): no se firma"
+                    ));
+                }
+            }
+            let Ok(bloqueo) = leer_texto_limitado(&ruta_bloqueo, LIMITE_BYTES_BLOQUEO) else {
+                return error(&format!(
+                    "falta {}: genera el bloqueo con «zorc paquetes bloquear»",
+                    ruta_bloqueo.display()
+                ));
+            };
+            // Solo se firma un bloqueo íntegro respecto al contenido
+            // actual (sin exigir la firma que aún no lleva).
+            let mut sin_fijar = manifiesto.clone();
+            sin_fijar.clave_firma = None;
+            if let Err(mensaje) =
+                zorc::paquetes::verificar_bloqueo(&directorio, &sin_fijar, &bloqueo)
+            {
+                return error(&format!("no se firma un bloqueo no íntegro: {mensaje}"));
+            }
+            match zorc::paquetes::firmar_bloqueo(&bloqueo, &semilla) {
+                Ok(firmado) => match fs::write(&ruta_bloqueo, firmado) {
+                    Ok(()) => {
+                        println!(
+                            "Bloqueo firmado con Ed25519: {} (clave pública {publica})",
+                            ruta_bloqueo.display()
+                        );
+                        ExitCode::SUCCESS
+                    }
+                    Err(fallo) => error(&format!(
+                        "no se pudo escribir {}: {fallo}",
+                        ruta_bloqueo.display()
+                    )),
+                },
                 Err(mensaje) => error(&mensaje),
             }
         }

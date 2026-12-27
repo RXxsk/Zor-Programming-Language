@@ -1320,6 +1320,91 @@ impl Comprobador {
                     TipoValor::Simple(Tipo::Nulo)
                 };
             }
+            "resumen_sha256" | "aleatorio_seguro" => {
+                if argumentos.len() != 1 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        format!("«{nombre}» recibe exactamente un argumento"),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    let esperado = if nombre == "resumen_sha256" {
+                        Tipo::Texto
+                    } else {
+                        Tipo::Entero
+                    };
+                    if tipo.simple() != Some(esperado) && !matches!(tipo, TipoValor::Desconocido) {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!(
+                                "«{nombre}» exige {} y esto es {}",
+                                esperado.nombre(),
+                                tipo.nombre()
+                            ),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Texto);
+            }
+            "autenticar_hmac" | "cifrar" | "descifrar" => {
+                if argumentos.len() != 2 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        format!("«{nombre}» recibe exactamente dos argumentos (clave y texto)"),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if tipo.simple() != Some(Tipo::Texto) && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«{nombre}» exige Texto y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Texto);
+            }
+            "verificar_hmac" => {
+                if argumentos.len() != 3 {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«verificar_hmac» recibe exactamente tres argumentos (clave, texto y código)"
+                            .to_string(),
+                        posicion,
+                    );
+                }
+                for argumento in argumentos {
+                    let tipo = self.expresion(argumento, None);
+                    if tipo.simple() != Some(Tipo::Texto) && !matches!(tipo, TipoValor::Desconocido)
+                    {
+                        self.error(
+                            CategoriaError::Tipos,
+                            format!("«verificar_hmac» exige Texto y esto es {}", tipo.nombre()),
+                            argumento.posicion,
+                        );
+                    }
+                }
+                return TipoValor::Simple(Tipo::Booleano);
+            }
+            "generar_clave" => {
+                if !argumentos.is_empty() {
+                    self.error(
+                        CategoriaError::Semantica,
+                        "«generar_clave» no recibe argumentos".to_string(),
+                        posicion,
+                    );
+                    for argumento in argumentos {
+                        self.expresion(argumento, None);
+                    }
+                }
+                return TipoValor::Simple(Tipo::Texto);
+            }
             "tiempo_actual" => {
                 if !argumentos.is_empty() {
                     self.error(

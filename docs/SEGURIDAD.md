@@ -1,14 +1,16 @@
 # Seguridad de Zor
 
-**Estado (cierre de parciales Etapa 6, `zorc` 0.8.0):** frontend seguro, runtime con
-capacidades explícitas, backend de Rust seguro, Zor Shield como
-separación de proceso con broker e IPC validado, biblioteca con
-archivos delimitados y HTTP en claro a destinos declarados, gestor
-de paquetes locales con `zor.lock` y SBOM, y calidad con fuzzing
-determinista y auditoría interna, probados en Linux. Sin
-aislamiento fuerte del sistema operativo, sin TLS, sin
-criptografía de alto nivel, sin firmas y **sin auditoría externa**
-(preparada en [AUDITORIA.md](AUDITORIA.md), pendiente de realizar).
+**Estado (`zorc` 0.9.0):** frontend seguro, runtime con capacidades
+explícitas, backend de Rust seguro, Zor Shield con broker e IPC
+validado y sandbox Linux (Landlock + seccomp) cuando el kernel lo
+ofrece, biblioteca con archivos delimitados, HTTP/HTTPS con TLS
+verificado a destinos declarados y criptografía de alto nivel,
+gestor de paquetes locales con `zor.lock` firmable (Ed25519) y SBOM
+con el árbol de dependencias, y calidad con fuzzing determinista y
+auditoría interna, probados en Linux. Sin sandbox en Windows/macOS,
+sin TLS ni criptografía en el ejecutable generado (fallo cerrado) y
+**sin auditoría externa** (preparada en [AUDITORIA.md](AUDITORIA.md),
+pendiente de realizar). Dependencias: [DEPENDENCIAS.md](DEPENDENCIAS.md).
 Detalle: [ETAPA_7.md](ETAPA_7.md) y [ZOR_SHIELD.md](ZOR_SHIELD.md).
 Reporte de vulnerabilidades: [../SECURITY.md](../SECURITY.md).
 
@@ -41,15 +43,17 @@ que deben propagarse sin tumbar al supervisor.
 Fuera de la garantía del lenguaje: kernel o hipervisor
 comprometidos, acceso físico, firmware malicioso, administrador
 hostil, fallos de hardware y errores de lógica de negocio. También
-fuera, por ahora: código nativo comprometido dentro del trabajador
-(no hay sandbox del SO que lo contenga) y los ejecutables generados
-con `zorc compilar`, que corren con los permisos del usuario.
+fuera: código nativo comprometido dentro del trabajador en
+Windows/macOS o sin Landlock (sin sandbox que lo contenga; en Linux
+con sandbox queda contenido por Landlock/seccomp, sin namespaces ni
+cgroups) y los ejecutables generados con `zorc compilar`, que
+corren con los permisos del usuario.
 
 ## Matriz por plataforma
 
 | Plataforma | Controles previstos | Estado en las Etapas 5–6 |
 |---|---|---|
-| Linux | namespaces, seccomp, Landlock | No aplicados; separación de proceso, broker, límites y memoria vía `/proc` probados |
+| Linux | Landlock, seccomp (namespaces/cgroups no) | Aplicados desde 0.9.0 si el kernel ofrece Landlock, con pruebas de contención; proceso, broker, límites y memoria vía `/proc` probados |
 | Windows | AppContainer, ACL, Job Objects | No implementados ni probados; degradación segura |
 | macOS | sandbox, entitlements | No implementados ni probados; degradación segura |
 
@@ -60,5 +64,5 @@ existen desde la Etapa 5, y fuzzing determinista del
 frontend/manifiesto/IPC/`zor.lock`/runtime/codegen desde la Etapa 7
 (1 200 000 iteraciones sin hallazgos de campaña; no es fuzzing con
 cobertura). Siguen pendientes antes de cualquier uso sensible:
-sandbox real por plataforma con su matriz probada, revocación de
+sandbox en Windows/macOS con su matriz probada, revocación de
 capacidades en caliente y auditoría externa.

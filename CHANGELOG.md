@@ -3,6 +3,35 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — 0.9.0 (dependencias revisadas: TLS, criptografía, firmas, sandbox Linux)
+
+### Añadido
+
+- Dependencias externas revisadas y auditadas (74 paquetes en el
+  árbol, `Cargo.lock` fijado, SBOM completo; revisión OSV/RustSec
+  2026-12-26 sin vulnerabilidades tras subir `curve25519-dalek` a
+  5.1.1 por RUSTSEC-2026-0620). Detalle en docs/DEPENDENCIAS.md.
+  El código propio sigue con `unsafe` prohibido; las dependencias
+  contienen `unsafe` interno, declarado honestamente.
+- TLS: `http_obtener` acepta `https://` con verificación de
+  certificado y host (rustls + raíces de Mozilla) en runtime y
+  broker, con los mismos destino declarado, timeout y límites. El
+  ejecutable generado lo rechaza de forma cerrada.
+- Criptografía de alto nivel sin capacidad: `resumen_sha256`,
+  `autenticar_hmac`, `verificar_hmac`, `cifrar`/`descifrar`
+  (XChaCha20-Poly1305), `generar_clave` y `aleatorio_seguro`, en
+  runtime y modo aislado; en el ejecutable generado, error `cripto`
+  de forma cerrada.
+- Firmas Ed25519 de `zor.lock`: `zorc claves generar` (0600) y
+  `zorc paquetes firmar --clave`; verificación integrada en
+  verificar/ejecutar/compilar y `clave_firma` en el manifiesto para
+  hacerla obligatoria. SBOM con dependencias y checksums.
+- Sandbox Linux en modo aislado: Landlock + seccomp en el trabajador
+  antes de ejecutar código Zor, con contención probada y fallo
+  cerrado si se exige aislamiento fuerte y no se puede aplicar.
+  Windows/macOS siguen sin sandbox.
+- `zorc` sube a 0.9.0; la especificación sigue en 3.0.0.
+
 ## [Sin publicar] — 0.8.0 (cierre de parciales de la Etapa 6)
 
 ### Añadido

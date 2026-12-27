@@ -641,7 +641,10 @@ El manifiesto es un archivo `manifiesto.zor` junto al programa
 principal, con la misma indentación de cuatro espacios. Su gramática:
 
 ```ebnf
-manifiesto   ::= "aplicacion" CADENA { modulo } { dependencia }
+manifiesto   ::= "aplicacion" CADENA [ clave_firma ] { modulo }
+                 { dependencia }
+clave_firma  ::= "clave_firma" CADENA  (* 0.9.0: clave pública
+                 Ed25519 esperada, 64 dígitos hexadecimales *)
 dependencia  ::= "dependencia" IDENTIFICADOR "en" CADENA
                  "version" CADENA   (* Etapa 6, nivel superior *)
 modulo       ::= "modulo" IDENTIFICADOR BLOQUE_MANIFIESTO
@@ -695,7 +698,14 @@ Reglas:
   `zor.lock` con nombre, procedencia (ruta), versión y hash de contenido
   de cada dependencia; `ejecutar` y `compilar` exigen un `zor.lock`
   íntegro si hay dependencias declaradas, y un hash distinto es error
-  sin ejecutar nada. El hash es integridad local, no una firma. Las
+  sin ejecutar nada. El hash es integridad local; desde 0.9.0 el
+  bloqueo puede firmarse con Ed25519 (`zorc claves generar` y
+  `zorc paquetes firmar --clave <ruta>`): la sección `[firma]` final
+  cubre el texto anterior byte a byte, una firma inválida es error
+  sin ejecutar nada, y si el manifiesto fija `clave_firma` la firma
+  es obligatoria y debe ser de esa clave. Sin fijarla, una firma
+  válida de cualquier clave pasa y la confianza exige comparar la
+  clave pública por otro canal. Las
   tareas de un paquete son importables con `usar <paquete>` en el
   nivel superior del programa (cierre de parciales de la Etapa 6): el
   punto de entrada es `principal.zor` en la raíz del paquete y solo
@@ -748,9 +758,13 @@ Aclaración de la Etapa 6: en modo aislado, `archivos.leer`,
 proceso supervisor y el trabajador nunca toca el sistema de archivos
 ni abre sockets; por eso una capacidad efectiva de red ya no bloquea
 la ejecución aislada por sí sola. Cámara, micrófono y `proceso.crear`
-siguen exigiendo controles del SO y fallan de forma cerrada. La
-mediación del broker es separación de proceso con política, no un
-sandbox del sistema operativo.
+siguen exigiendo controles del SO. Desde 0.9.0 esos controles existen
+en Linux con Landlock utilizable: el trabajador se aplica Landlock
+(sistema de archivos restringido a su directorio controlado) y
+seccomp (lista blanca mínima de llamadas al sistema) antes de
+ejecutar código Zor, y reporta lo aplicado; solo entonces hay
+aislamiento fuerte. En Windows, macOS o kernels sin Landlock, exigir
+aislamiento fuerte falla de forma cerrada sin ejecutar nada.
 
 ### 12.3 Comunicación entre módulos
 
@@ -787,11 +801,18 @@ usan:
 | `contiene` | `contiene(Lista, valor) -> Booleano` o `contiene(Texto, Texto) -> Booleano` | Etapa 6. Sin capacidad: pertenencia por igualdad de valor (§5.2) o subcadena |
 | `leer_archivo` | `leer_archivo(Texto) -> Texto` | Etapa 6. Requiere `archivos.leer en "<raíz>"` declarada y concedida |
 | `escribir_archivo` | `escribir_archivo(Texto, Texto) -> Nulo` | Etapa 6. Requiere `archivos.escribir en "<raíz>"` declarada y concedida |
-| `http_obtener` | `http_obtener(Texto) -> Texto` | Etapa 6. Requiere `red.conectar a "<destino>"` declarada y concedida; solo `http://` |
+| `http_obtener` | `http_obtener(Texto) -> Texto` | Etapa 6. Requiere `red.conectar a "<destino>"` declarada y concedida; `http://` en claro y `https://` con TLS verificado desde 0.9.0 |
 | `crear_canal` | `crear_canal(Entero) -> Canal` | Sin capacidad. Capacidad 1–1024 mensajes; fuera de rango error `limite` (§10) |
 | `enviar` | `enviar(Canal, valor) -> Nulo` | Sin capacidad. Mueve el valor; espera si el canal está lleno; cerrado error `canal` |
 | `recibir` | `recibir(Canal) -> valor` | Sin capacidad. Espera si está vacío y abierto; cerrado y vacío error `canal` |
 | `cerrar_canal` | `cerrar_canal(Canal) -> Nulo` | Sin capacidad. Idempotente; despierta a los bloqueados |
+| `resumen_sha256` | `resumen_sha256(Texto) -> Texto` | 0.9.0. Sin capacidad. Resumen SHA-256 en hexadecimal |
+| `autenticar_hmac` | `autenticar_hmac(Texto, Texto) -> Texto` | 0.9.0. Sin capacidad. HMAC-SHA-256 con clave hexadecimal de 32 bytes |
+| `verificar_hmac` | `verificar_hmac(Texto, Texto, Texto) -> Booleano` | 0.9.0. Sin capacidad. Verificación en tiempo constante |
+| `cifrar` | `cifrar(Texto, Texto) -> Texto` | 0.9.0. Sin capacidad. XChaCha20-Poly1305, nonce aleatorio antepuesto, hexadecimal |
+| `descifrar` | `descifrar(Texto, Texto) -> Texto` | 0.9.0. Sin capacidad. Clave incorrecta o manipulación: error `cripto` |
+| `generar_clave` | `generar_clave() -> Texto` | 0.9.0. Sin capacidad. Clave aleatoria segura de 32 bytes en hexadecimal |
+| `aleatorio_seguro` | `aleatorio_seguro(Entero) -> Texto` | 0.9.0. Sin capacidad. 1–1024 bytes aleatorios seguros en hexadecimal |
 
 Toda API de sistema requiere su capacidad, valida entradas, impone
 límites y devuelve errores tipados.
@@ -806,14 +827,30 @@ escribir no crea directorios y el contenido admite el mismo límite
 (error `limite`). La misma delimitación aplican el runtime, el broker
 de Zor Shield y el ejecutable generado.
 
-**HTTP (Etapa 6).** `http_obtener` hace un GET solo a un destino
-declarado (`a "host"` o `a "host:puerto"`), con timeout de 5 s, cuerpo
-de hasta 1 000 000 de bytes y redirecciones rechazadas (nunca se sigue
-a un destino no declarado). Solo se admite `http://` en claro:
-`https://` se rechaza de forma cerrada con error `red` porque esta
-etapa no incluye TLS de una biblioteca revisada y no lo implementa a
-mano. No hay criptografía de alto nivel en la biblioteca en esta
-etapa, por la misma razón.
+**HTTP y TLS (Etapa 6, TLS desde 0.9.0).** `http_obtener` hace un GET
+solo a un destino declarado (`a "host"` o `a "host:puerto"`), con
+timeout de 5 s, cuerpo de hasta 1 000 000 de bytes y redirecciones
+rechazadas (nunca se sigue a un destino no declarado). `http://` va en
+claro; `https://` usa TLS de una biblioteca revisada (`rustls`) con
+verificación de certificado y de host (SNI) contra las raíces
+públicas de Mozilla: un certificado inválido o de otro host es error
+`red` y nunca se degrada a claro. La misma operación atiende el
+runtime y el broker en modo aislado. El ejecutable generado por
+`compilar` no enlaza la biblioteca TLS y rechaza `https://` de forma
+cerrada con error `red` explícito.
+
+**Criptografía (0.9.0).** API mínima y segura por defecto, sin
+capacidad (computación local pura; el aleatorio seguro no revela el
+entorno) y sin primitivas peligrosas: claves como texto hexadecimal
+de 32 bytes, nonce de cifrado aleatorio en cada operación y
+autenticación siempre verificada. Todo viene de bibliotecas
+revisadas (`sha2`, `hmac`, `chacha20poly1305`, aleatorio del SO; ver
+[DEPENDENCIAS.md](DEPENDENCIAS.md)); nada se implementa a mano. En
+modo aislado la cripto corre dentro del trabajador, también bajo
+sandbox. El ejecutable generado no enlaza estas bibliotecas y las
+operaciones criptográficas fallan allí de forma cerrada con error
+`cripto` explícito; la paridad completa vive en `ejecutar` y
+`ejecutar --aislado`.
 
 **Concurrencia.** `en paralelo`/`hilo` (§10), `esperar` y los canales
 acotados con transferencia de propiedad (`crear_canal`, `enviar`,

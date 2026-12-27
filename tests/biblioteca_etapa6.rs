@@ -332,21 +332,19 @@ fn http_local_permitido_y_denegado_por_destino() {
 }
 
 #[test]
-fn https_se_rechaza_de_forma_cerrada_sin_tls() {
+fn https_a_destino_no_declarado_se_deniega_sin_conectar() {
+    // El TLS real con servidor local se prueba en
+    // tests/seguridad_cierre.rs; aquí, destino no declarado.
     let base = directorio_temporal("https");
     let manifiesto = "aplicacion \"Prueba\"\n    modulo Principal\n        proceso aislado\n        permitir red.conectar a \"api.ejemplo.com\"\n";
     let (resultado, salida) = correr_normal(
-        "mostrar http_obtener(\"https://api.ejemplo.com/\")\n",
+        "mostrar http_obtener(\"https://otro.ejemplo.com/\")\n",
         Some(manifiesto),
         &["red.conectar"],
         &base,
     );
-    assert_eq!(categoria(&resultado), "red");
+    assert_eq!(categoria(&resultado), "capacidad");
     assert_eq!(salida, "");
-    match resultado {
-        Err(ErrorPrograma::Ejecucion(error)) => assert!(error.mensaje.contains("TLS")),
-        otro => panic!("se esperaba error de red: {otro:?}"),
-    }
 }
 
 #[test]
@@ -497,5 +495,5 @@ fn sbom_de_zorc_y_del_proyecto() {
     let texto = String::from_utf8_lossy(&sbom_zorc.stdout).into_owned();
     assert!(texto.contains("zorc"), "{texto}");
     assert!(texto.contains("MIT"), "{texto}");
-    assert!(texto.contains("\"components\": []"), "{texto}");
+    assert!(texto.contains("\"name\": \"rustls\""), "{texto}");
 }

@@ -108,6 +108,12 @@ pub struct Manifiesto {
     pub modulos: Vec<Modulo>,
     /// Dependencias locales declaradas (Etapa 6).
     pub dependencias: Vec<Dependencia>,
+    /// Clave pública Ed25519 esperada para la firma de `zor.lock`
+    /// (hexadecimal de 32 bytes), si el manifiesto la fija con
+    /// `clave_firma "..."`. Sin fijarla, una firma válida de
+    /// cualquier clave se acepta y la confianza exige comparar la
+    /// clave por otro canal; fijándola, otra clave no verifica.
+    pub clave_firma: Option<String>,
 }
 
 impl Manifiesto {
@@ -156,6 +162,7 @@ pub fn analizar_manifiesto(fuente: &str) -> Result<Manifiesto, Vec<Diagnostico>>
     let mut aplicacion: Option<String> = None;
     let mut modulos: Vec<Modulo> = Vec::new();
     let mut dependencias: Vec<Dependencia> = Vec::new();
+    let mut clave_firma: Option<String> = None;
 
     for (indice, linea_cruda) in fuente.lines().enumerate() {
         let numero = indice + 1;
@@ -211,6 +218,27 @@ pub fn analizar_manifiesto(fuente: &str) -> Result<Manifiesto, Vec<Diagnostico>>
                     posicion,
                 )),
             },
+            (0, Some("clave_firma")) => {
+                if clave_firma.is_some() {
+                    errores.push(error(
+                        "el manifiesto declara «clave_firma» dos veces".to_string(),
+                        posicion,
+                    ));
+                }
+                match cadena_entre_comillas(texto.strip_prefix("clave_firma").unwrap_or("")) {
+                    Some(clave)
+                        if clave.len() == 64
+                            && clave.bytes().all(|b| b.is_ascii_hexdigit()) =>
+                    {
+                        clave_firma = Some(clave.to_ascii_lowercase());
+                    }
+                    _ => errores.push(error(
+                        "se esperaba: clave_firma \"<clave pública Ed25519 en 64 dígitos hexadecimales>\""
+                            .to_string(),
+                        posicion,
+                    )),
+                }
+            }
             (4, Some("modulo")) => {
                 if palabras.len() == 2 {
                     if modulos.iter().any(|m: &Modulo| m.nombre == palabras[1]) {
@@ -280,6 +308,7 @@ pub fn analizar_manifiesto(fuente: &str) -> Result<Manifiesto, Vec<Diagnostico>>
             aplicacion,
             modulos,
             dependencias,
+            clave_firma,
         })
     } else {
         Err(errores)

@@ -26,7 +26,7 @@
 use std::io::{self, Read, Write};
 
 /// Versión del protocolo IPC supervisor↔trabajador.
-pub const VERSION_PROTOCOLO: u32 = 2;
+pub const VERSION_PROTOCOLO: u32 = 3;
 
 /// Tamaño máximo por defecto de la carga de un marco, en bytes.
 pub const LIMITE_BYTES_MENSAJE_POR_DEFECTO: usize = 4 * 1024 * 1024;
@@ -93,10 +93,15 @@ pub enum MensajeSupervisor {
 /// Mensaje del trabajador al supervisor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MensajeTrabajador {
-    /// El trabajador aceptó el inicio y va a ejecutar.
+    /// El trabajador aceptó el inicio, aplicó el sandbox de la
+    /// plataforma si lo hay y va a ejecutar.
     Listo {
         /// Versión del protocolo que habla el trabajador.
         version: u32,
+        /// Sandbox del SO realmente aplicado antes de ejecutar:
+        /// `landlock+seccomp` en Linux con soporte, `ninguno` en el
+        /// resto o si el kernel no lo permite.
+        sandbox: String,
     },
     /// Salida de consola (`mostrar`).
     Salida {
@@ -298,7 +303,9 @@ impl MensajeSupervisor {
 impl MensajeTrabajador {
     fn codificar(&self) -> String {
         match self {
-            Self::Listo { version } => format!("listo\t{version}"),
+            Self::Listo { version, sandbox } => {
+                format!("listo\t{version}\t{}", escapar(sandbox))
+            }
             Self::Salida { texto } => format!("salida\t{}", escapar(texto)),
             Self::Pedir { id, mensaje } => format!("pedir\t{id}\t{}", escapar(mensaje)),
             Self::Capacidad {
@@ -339,9 +346,17 @@ impl MensajeTrabajador {
         let campos = campos(carga)?;
         match campos.first().map(String::as_str) {
             Some("listo") => {
-                exigir_campos(&campos, 2, "listo")?;
+                exigir_campos(&campos, 3, "listo")?;
+                if campos[2].len() > 64
+                    || !campos[2]
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'_'))
+                {
+                    return Err(invalido("mensaje «listo» con sandbox inválido"));
+                }
                 Ok(Self::Listo {
                     version: numero(&campos[1], "version")?,
+                    sandbox: campos[2].clone(),
                 })
             }
             Some("salida") => {

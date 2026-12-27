@@ -817,6 +817,7 @@ impl Generador {
         )
     }
 
+    #[allow(clippy::too_many_lines)]
     fn llamada(
         &mut self,
         nombre: &str,
@@ -887,6 +888,29 @@ impl Generador {
                     "return Err(Error::nuevo(\"tipos\", \"«enviar» recibe exactamente dos argumentos (canal y valor)\").en({pos}))"
                 ),
             },
+            // Criptografía (§13, 0.9.0): el ejecutable generado es
+            // Rust autocontenido solo con std y no enlaza las
+            // bibliotecas revisadas de zorc; en vez de implementar
+            // cripto a mano en la plantilla, falla de forma cerrada
+            // con error tipado `cripto`. La paridad completa vive en
+            // `ejecutar` y `ejecutar --aislado` (documentado en
+            // docs/ETAPA_6.md y la especificación §13).
+            "resumen_sha256" | "autenticar_hmac" | "verificar_hmac" | "cifrar" | "descifrar"
+            | "generar_clave" | "aleatorio_seguro" => {
+                let lecturas: Vec<String> = argumentos
+                    .iter()
+                    .map(|argumento| self.lectura(argumento, entorno))
+                    .collect();
+                let evaluados = lecturas
+                    .iter()
+                    .enumerate()
+                    .map(|(indice, lectura)| format!("let _arg{indice} = {lectura};"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                format!(
+                    "{{ {evaluados} Transito::Propio(cripto_no_disponible_val(\"{nombre}\", {pos})?) }}"
+                )
+            }
             "tiempo_actual" => {
                 if argumentos.is_empty() {
                     format!("Transito::Propio(tiempo_actual_val({pos})?)")
@@ -1724,6 +1748,16 @@ fn rango_val(desde: &Val, hasta: &Val, posicion: (usize, usize)) -> Resultado<Va
     Ok(Val::Lista((*desde..*hasta).map(Val::Entero).collect()))
 }
 
+fn cripto_no_disponible_val(nombre: &str, posicion: (usize, usize)) -> Resultado<Val> {
+    Err(Error::nuevo(
+        "cripto",
+        format!(
+            "«{nombre}» no está disponible en el ejecutable compilado (sin bibliotecas criptográficas enlazadas); usa zorc ejecutar o ejecutar --aislado"
+        ),
+    )
+    .en(posicion))
+}
+
 fn tiempo_actual_val(posicion: (usize, usize)) -> Resultado<Val> {
     if !CAP_TIEMPO_CONSULTAR {
         return Err(Error::nuevo(
@@ -2109,7 +2143,7 @@ fn http_obtener_val(valor: &Val, posicion: (usize, usize)) -> Resultado<Val> {
     let error_red = |mensaje: String| Error::nuevo("red", mensaje).en(posicion);
     if url.to_ascii_lowercase().starts_with("https://") {
         return Err(error_red(
-            "https no está disponible: zorc no incluye TLS en esta etapa y no lo implementa a mano; se rechaza de forma cerrada"
+            "https no está disponible en el ejecutable compilado (sin biblioteca TLS enlazada); usa zorc ejecutar o ejecutar --aislado, donde http_obtener sí verifica TLS"
                 .to_string(),
         ));
     }

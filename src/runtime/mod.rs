@@ -1644,6 +1644,113 @@ impl Interprete {
                         })
                 }
             }
+            "resumen_sha256" | "aleatorio_seguro" => {
+                let [argumento] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«{nombre}» recibe exactamente un argumento"),
+                    )
+                    .en(posicion));
+                };
+                let valor = self
+                    .expresion(argumento, entorno, Modo::Lectura)?
+                    .leer(argumento.posicion)?;
+                let resultado = match (nombre, valor) {
+                    ("resumen_sha256", ZorVal::Texto(texto)) => {
+                        Ok(crate::cripto::resumen_sha256(&texto))
+                    }
+                    ("aleatorio_seguro", ZorVal::Entero(bytes)) => {
+                        crate::cripto::aleatorio_seguro(bytes)
+                    }
+                    (_, otro) => Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!(
+                            "«{nombre}» exige {} y esto es {}",
+                            if nombre == "resumen_sha256" {
+                                "Texto"
+                            } else {
+                                "Entero"
+                            },
+                            otro.nombre_tipo()
+                        ),
+                    )),
+                };
+                resultado
+                    .map(|texto| Transito::Propio(ZorVal::Texto(texto)))
+                    .map_err(|error| error.en(posicion))
+            }
+            "autenticar_hmac" | "cifrar" | "descifrar" => {
+                let [clave_arg, texto_arg] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        format!("«{nombre}» recibe exactamente dos argumentos (clave y texto)"),
+                    )
+                    .en(posicion));
+                };
+                let mut textos = Vec::new();
+                for argumento in [clave_arg, texto_arg] {
+                    let valor = self
+                        .expresion(argumento, entorno, Modo::Lectura)?
+                        .leer(argumento.posicion)?;
+                    let ZorVal::Texto(texto) = valor else {
+                        return Err(ErrorEjecucion::nuevo(
+                            "tipos",
+                            format!("«{nombre}» exige Texto y esto es {}", valor.nombre_tipo()),
+                        )
+                        .en(posicion));
+                    };
+                    textos.push(texto);
+                }
+                let resultado = match nombre {
+                    "autenticar_hmac" => crate::cripto::autenticar_hmac(&textos[0], &textos[1]),
+                    "cifrar" => crate::cripto::cifrar(&textos[0], &textos[1]),
+                    _ => crate::cripto::descifrar(&textos[0], &textos[1]),
+                };
+                resultado
+                    .map(|texto| Transito::Propio(ZorVal::Texto(texto)))
+                    .map_err(|error| error.en(posicion))
+            }
+            "verificar_hmac" => {
+                let [clave_arg, texto_arg, codigo_arg] = argumentos else {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«verificar_hmac» recibe exactamente tres argumentos (clave, texto y código)",
+                    )
+                    .en(posicion));
+                };
+                let mut textos = Vec::new();
+                for argumento in [clave_arg, texto_arg, codigo_arg] {
+                    let valor = self
+                        .expresion(argumento, entorno, Modo::Lectura)?
+                        .leer(argumento.posicion)?;
+                    let ZorVal::Texto(texto) = valor else {
+                        return Err(ErrorEjecucion::nuevo(
+                            "tipos",
+                            format!(
+                                "«verificar_hmac» exige Texto y esto es {}",
+                                valor.nombre_tipo()
+                            ),
+                        )
+                        .en(posicion));
+                    };
+                    textos.push(texto);
+                }
+                crate::cripto::verificar_hmac(&textos[0], &textos[1], &textos[2])
+                    .map(|ok| Transito::Propio(ZorVal::Booleano(ok)))
+                    .map_err(|error| error.en(posicion))
+            }
+            "generar_clave" => {
+                if !argumentos.is_empty() {
+                    return Err(ErrorEjecucion::nuevo(
+                        "tipos",
+                        "«generar_clave» no recibe argumentos",
+                    )
+                    .en(posicion));
+                }
+                Ok(Transito::Propio(ZorVal::Texto(
+                    crate::cripto::generar_clave(),
+                )))
+            }
             "tiempo_actual" => {
                 if !argumentos.is_empty() {
                     return Err(ErrorEjecucion::nuevo(

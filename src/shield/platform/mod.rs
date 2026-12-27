@@ -1,17 +1,16 @@
 //! Adaptadores de plataforma para Zor Shield (Etapa 5).
 //!
 //! Cada adaptador declara qué controles aplica de verdad en su
-//! sistema operativo y cuáles no. En esta etapa ningún adaptador
-//! aplica aislamiento fuerte del sistema operativo (namespaces,
-//! seccomp, Landlock, `AppContainer`, sandbox de macOS): hacerlo sin
-//! `unsafe` ni dependencias revisadas no es viable desde la
-//! biblioteca estándar, y simularlo sería exactamente lo que la
-//! especificación §12.2 y `docs/SEGURIDAD.md` prohíben. Lo que sí
-//! hay en todas las plataformas es separación de proceso con
-//! entorno limpio, directorio controlado, broker por IPC validado y
-//! límites del supervisor. Si una ejecución exige aislamiento
-//! fuerte, el supervisor falla de forma cerrada antes de ejecutar
-//! nada (degradación segura).
+//! sistema operativo y cuáles no. Desde 0.9.0, con dependencias
+//! revisadas, el adaptador Linux aplica sandbox del SO al
+//! trabajador (Landlock + seccomp) cuando el kernel lo ofrece; los
+//! de Windows y macOS siguen sin sandbox (`AppContainer`/sandbox de
+//! macOS no implementados ni probados aquí) y lo declaran. En todas
+//! las plataformas hay separación de proceso con entorno limpio,
+//! directorio controlado, broker por IPC validado y límites del
+//! supervisor. Si una ejecución exige aislamiento fuerte y la
+//! plataforma no lo aplica de verdad, el supervisor falla de forma
+//! cerrada antes de ejecutar nada (degradación segura).
 
 pub mod linux;
 pub mod macos;
@@ -28,8 +27,9 @@ pub struct CapacidadesPlataforma {
     pub plataforma: &'static str,
     /// Si el trabajador corre en un proceso separado del supervisor.
     pub proceso_separado: bool,
-    /// Si se aplica aislamiento fuerte del sistema operativo. En
-    /// esta etapa es `false` en todas las plataformas.
+    /// Si se aplica aislamiento fuerte del sistema operativo:
+    /// `true` solo en Linux con Landlock utilizable (el trabajador
+    /// reporta además lo realmente aplicado en su saludo IPC).
     pub aislamiento_fuerte: bool,
     /// Controles realmente aplicados.
     pub controles: Vec<&'static str>,
@@ -74,14 +74,45 @@ pub fn capacidades() -> CapacidadesPlataforma {
 /// de sesión), directorio de trabajo controlado y tuberías. Sin
 /// variables heredadas: el trabajador no recibe `HOME`, credenciales
 /// ni rutas del supervisor por el entorno.
-pub fn preparar_comando(comando: &mut Command, directorio: &Path, nonce: &str) {
+pub fn preparar_comando(
+    comando: &mut Command,
+    directorio: &Path,
+    nonce: &str,
+    exigir_aislamiento_fuerte: bool,
+) {
     comando
         .current_dir(directorio)
         .env_clear()
         .env(crate::shield::VARIABLE_NONCE, nonce)
+        .env(
+            crate::shield::VARIABLE_EXIGIR_FUERTE,
+            if exigir_aislamiento_fuerte { "1" } else { "0" },
+        )
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
+}
+
+/// Aplica el sandbox del SO al proceso trabajador actual, antes de
+/// ejecutar código Zor, y devuelve su nombre (`landlock+seccomp` en
+/// Linux con soporte). En plataformas sin sandbox devuelve error:
+/// el llamante degrada reportando `ninguno` o falla cerrado si se
+/// exigía aislamiento fuerte.
+///
+/// # Errores
+///
+/// Mensaje en español si el sandbox no se pudo aplicar entero.
+#[allow(clippy::missing_errors_doc)]
+pub fn aplicar_sandbox(directorio_controlado: &Path) -> Result<&'static str, String> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::aplicar_sandbox(directorio_controlado)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = directorio_controlado;
+        Err("sin sandbox del SO en esta plataforma".to_string())
+    }
 }
 
 /// Memoria residente del hijo en bytes si la plataforma la expone
@@ -112,13 +143,23 @@ mod pruebas {
     use super::capacidades;
 
     #[test]
-    fn ningun_adaptador_finge_aislamiento_fuerte() {
+    fn el_adaptador_declara_su_aislamiento_sin_fingir() {
         let capacidades = capacidades();
         assert!(capacidades.proceso_separado);
-        assert!(
-            !capacidades.aislamiento_fuerte,
-            "en la Etapa 5 ningún adaptador aplica sandbox del SO"
-        );
         assert_ne!(capacidades.no_implementado, "");
+        // Solo Linux con Landlock utilizable declara aislamiento
+        // fuerte; el resto, nunca.
+        #[cfg(not(target_os = "linux"))]
+        assert!(!capacidades.aislamiento_fuerte);
+        #[cfg(target_os = "linux")]
+        if capacidades.aislamiento_fuerte {
+            assert!(
+                capacidades
+                    .controles
+                    .iter()
+                    .any(|control| control.contains("Landlock")),
+                "aislamiento fuerte declarado sin Landlock: {capacidades:?}"
+            );
+        }
     }
 }

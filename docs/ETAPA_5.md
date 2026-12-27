@@ -72,19 +72,23 @@ todavía.
 | Broker + IPC validado y limitado | Sí | Por construcción, no probado | Por construcción, no probado |
 | Límites tiempo/salida/mensajes | Sí | Por construcción, no probado | Por construcción, no probado |
 | Límite de memoria del manifiesto | Sí, vía `/proc` (`VmRSS`) | No aplicado | No aplicado |
-| Sandbox del SO (namespaces/seccomp/Landlock, AppContainer/ACL/Job Objects, sandbox/entitlements) | **No aplicado** (solo detección de presencia) | **No implementado** | **No implementado** |
+| Sandbox del SO | **Aplicado desde 0.9.0** si el kernel ofrece Landlock: Landlock + seccomp, con pruebas de contención | **No implementado** (AppContainer/ACL/Job Objects) | **No implementado** (sandbox/entitlements) |
 
-Aplicar el sandbox del SO exige llamadas al sistema que la
-biblioteca estándar de Rust no expone, y `unsafe` está prohibido en
-`zorc`; sin dependencias revisadas no se simula. Los adaptadores
-(`src/shield/platform/`) declaran exactamente esto y reportan
-`aislamiento_fuerte: false` en todas las plataformas.
+Actualización 0.9.0 (dependencias revisadas autorizadas): en Linux
+el trabajador se aplica Landlock (ABI v1, solo su directorio
+controlado) y un filtro seccomp de lista blanca mínima (sin
+`openat`, `socket` ni `execve`) antes de ejecutar código Zor, y
+reporta lo aplicado al supervisor, que lo valida. Solo entonces
+`aislamiento_fuerte` es true. Sin Landlock utilizable, o en
+Windows/macOS, sigue siendo false y exigirlo falla cerrado.
+Detalle y dependencias: [DEPENDENCIAS.md](DEPENDENCIAS.md).
 
 ## Degradación segura (fallo cerrado)
 
-- `--exigir-aislamiento-fuerte` rechaza la ejecución antes de crear
-  ningún proceso, porque hoy ninguna plataforma aplica ese
-  aislamiento. Nunca se degrada en silencio a ejecutar sin él.
+- `--exigir-aislamiento-fuerte` solo ejecuta si el trabajador
+  confirma sandbox aplicado (Linux con Landlock, 0.9.0); en caso
+  contrario rechaza sin ejecutar código Zor. Nunca se degrada en
+  silencio a ejecutar sin él.
 - Si la política efectiva incluye capacidades que la especificación
   §12.2 reserva a proceso aislado con controles del SO
   (`camara.capturar`, `microfono.capturar`, `red.conectar`,

@@ -8,7 +8,7 @@
 - **Autor del lenguaje:** A. Vambella Dev
 - **Backend:** generación de código Rust seguro compilado con `rustc` (Etapa 4); LLVM queda como posibilidad futura
 
-> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 7 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas en Linux, con parciales explícitos (`zorc` 0.8.0, especificación 3.0.0): especificación formal, frontend seguro, runtime intérprete, backend con CLI, Zor Shield, biblioteca/cadena de suministro y calidad/auditoría interna con fuzzing determinista. Hay archivos delimitados por raíz declarada, HTTP en claro a destinos declarados, canales de concurrencia acotados, paquetes locales con `zor.lock`, importación de sus tareas con `usar` y SBOM; **no** hay TLS (`https://` se rechaza de forma cerrada), ni criptografía de alto nivel, ni firmas, porque el proyecto mantiene cero dependencias externas. Zor Shield es separación de proceso con broker de capacidades, IPC validado y límites del supervisor (`zorc ejecutar --aislado`); **no** es aislamiento fuerte del sistema operativo en ninguna plataforma todavía, y un ejecutable generado corre con los permisos del usuario. La auditoría de la Etapa 7 es interna: la **auditoría externa sigue pendiente** y Zor no se recomienda para sistemas sensibles. Véanse [docs/ETAPA_7.md](docs/ETAPA_7.md), [docs/AUDITORIA.md](docs/AUDITORIA.md) y [SECURITY.md](SECURITY.md).
+> **Estado del proyecto (rama `feature/plan-desarrollo-zor`):** Etapas 0 a 7 del [plan de desarrollo](docs/PLAN_DESARROLLO.md) implementadas y probadas en Linux, con parciales explícitos (`zorc` 0.9.0, especificación 3.0.0): especificación formal, frontend seguro, runtime intérprete, backend con CLI, Zor Shield, biblioteca/cadena de suministro y calidad/auditoría interna con fuzzing determinista. Hay archivos delimitados por raíz declarada, HTTP/HTTPS con TLS verificado a destinos declarados, criptografía de alto nivel, canales de concurrencia acotados, paquetes locales con `zor.lock` firmable con Ed25519, importación de sus tareas con `usar` y SBOM con el árbol de dependencias revisadas ([docs/DEPENDENCIAS.md](docs/DEPENDENCIAS.md)). Zor Shield es separación de proceso con broker de capacidades e IPC validado (`zorc ejecutar --aislado`) y en Linux con Landlock aplica además sandbox del SO (Landlock + seccomp); en Windows/macOS no hay sandbox todavía, el ejecutable generado corre con los permisos del usuario y rechaza HTTPS y la criptografía de forma cerrada. La auditoría de la Etapa 7 es interna: la **auditoría externa sigue pendiente** y Zor no se recomienda para sistemas sensibles. Véanse [docs/ETAPA_7.md](docs/ETAPA_7.md), [docs/AUDITORIA.md](docs/AUDITORIA.md) y [SECURITY.md](SECURITY.md).
 
 ## Objetivos
 
@@ -43,7 +43,7 @@
 | Analizador semántico | Validar tipos, propiedad, préstamos y capacidades |
 | Codegen | Traducir el AST a Rust seguro por defecto |
 | Runtime | Proveer valores, operaciones y APIs con permisos |
-| Zor Shield | Proceso hijo separado, broker de capacidades e IPC validado (Etapa 5, sin sandbox fuerte del SO) |
+| Zor Shield | Proceso hijo separado, broker de capacidades e IPC validado (Etapa 5; sandbox Linux Landlock+seccomp desde 0.9.0) |
 | `zor_studio` | Editor gráfico y consola integrados (Etapa 8) |
 
 ## Comandos
@@ -54,6 +54,8 @@ zorc compilar mi_archivo.zor [-o salida] [--emitir-rust ruta]
 zorc ejecutar mi_archivo.zor
 zorc ejecutar --aislado mi_archivo.zor [--conceder capacidad]...
 zorc paquetes bloquear|verificar|sbom [directorio]
+zorc paquetes firmar [directorio] --clave ruta
+zorc claves generar ruta-clave-privada
 zorc sbom
 zorc --version
 ```
@@ -63,8 +65,9 @@ Implementados en las Etapas 4, 5 y 6 (véanse
 y [docs/ETAPA_6.md](docs/ETAPA_6.md)).
 `compilar` genera Rust seguro y lo compila con `rustc`; `ejecutar`
 interpreta con el runtime, y con `--aislado` corre en un proceso
-hijo separado con broker y límites del supervisor (no un sandbox
-fuerte del SO). Las capacidades se declaran en `manifiesto.zor` y se
+hijo separado con broker y límites del supervisor (con sandbox
+Landlock+seccomp en Linux si el kernel lo ofrece). Las capacidades
+se declaran en `manifiesto.zor` y se
 conceden solo con `--conceder <capacidad>`; declarar no concede.
 `paquetes` gestiona dependencias locales con `zor.lock` (sin
 registro remoto) y `sbom` emite el SBOM CycloneDX de `zorc`.

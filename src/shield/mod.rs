@@ -10,17 +10,19 @@
 //! petición viaja al broker, que aplica la política efectiva
 //! (declarado en el manifiesto ∩ concedido por el entorno).
 //!
-//! Precisión (especificación §12): esto es separación de proceso con
-//! broker y límites del supervisor, **no** aislamiento fuerte del
-//! sistema operativo. Ningún adaptador de [`platform`] aplica
-//! namespaces, seccomp, Landlock, `AppContainer` ni sandbox de
-//! macOS en esta etapa, así que un fallo del intérprete que diera
-//! ejecución nativa dentro del trabajador no quedaría contenido por
-//! el SO. Si una ejecución exige aislamiento fuerte
+//! Precisión (especificación §12): desde 0.9.0, en Linux con
+//! Landlock utilizable el trabajador se aplica además sandbox del
+//! SO (Landlock + seccomp, ver [`platform::linux`]) antes de
+//! ejecutar código Zor y reporta lo aplicado en su saludo IPC; solo
+//! entonces hay aislamiento fuerte. En Windows, macOS o kernels
+//! Linux sin Landlock sigue siendo separación de proceso con broker
+//! y límites, sin frontera del SO frente a código nativo
+//! comprometido. Si una ejecución exige aislamiento fuerte
 //! ([`OpcionesAislado::exigir_aislamiento_fuerte`]) o la política
-//! efectiva incluye capacidades que lo exigen (§12.2), el supervisor
-//! **falla de forma cerrada** antes de ejecutar nada. Nada de esto
-//! está auditado.
+//! efectiva incluye capacidades que lo exigen (§12.2) y la
+//! plataforma no lo aplica de verdad, el supervisor **falla de
+//! forma cerrada** antes de ejecutar nada. Nada de esto está
+//! auditado por un tercero.
 
 pub mod broker;
 pub mod ipc;
@@ -56,6 +58,11 @@ pub const ARGUMENTO_TRABAJADOR: &str = "__shield_trabajador";
 /// El entorno del hijo se limpia entero salvo esta variable.
 pub const VARIABLE_NONCE: &str = "ZOR_SHIELD_NONCE";
 
+/// Variable de entorno que dice al trabajador si la ejecución exige
+/// aislamiento fuerte: si vale `1` y el sandbox del SO no se puede
+/// aplicar entero, el trabajador sale antes de ejecutar nada.
+pub const VARIABLE_EXIGIR_FUERTE: &str = "ZOR_SHIELD_EXIGIR_FUERTE";
+
 /// Tiempo máximo de ejecución aislada por defecto.
 pub const TIEMPO_MAXIMO_POR_DEFECTO: Duration = Duration::from_secs(60);
 /// Salida máxima capturada/emitida por defecto, en bytes.
@@ -90,7 +97,8 @@ pub struct OpcionesAislado {
     /// Límite de profundidad de llamadas en el trabajador.
     pub limite_llamadas: usize,
     /// Si es `true`, exige aislamiento fuerte del SO y falla de
-    /// forma cerrada si la plataforma no lo aplica (hoy, siempre).
+    /// forma cerrada si la plataforma no lo aplica de verdad (en
+    /// Linux con Landlock, el trabajador aplica Landlock+seccomp).
     pub exigir_aislamiento_fuerte: bool,
     /// Reloj fijo del broker, para pruebas deterministas.
     pub reloj_fijo_millis: Option<i64>,
@@ -149,6 +157,11 @@ pub struct ResultadoAislado {
     pub peticiones_atendidas: u64,
     /// Peticiones de capacidad denegadas por el broker.
     pub peticiones_denegadas: u64,
+    /// Sandbox del SO realmente aplicado por el trabajador, según su
+    /// saludo IPC: `landlock+seccomp` o `ninguno`.
+    pub sandbox_aplicado: String,
+    /// Si el sandbox aplicado es aislamiento fuerte del SO.
+    pub aislamiento_fuerte_aplicado: bool,
 }
 
 /// Por qué una ejecución aislada no se hizo o no terminó bien.
@@ -270,7 +283,11 @@ pub fn ejecutar_aislado(
             plataforma.plataforma, plataforma.no_implementado
         )));
     }
-    let exigen = politica.efectivas_que_exigen_aislamiento_fuerte();
+    let exigen: Vec<String> = politica
+        .efectivas_que_exigen_aislamiento_fuerte()
+        .iter()
+        .map(|capacidad| (*capacidad).to_string())
+        .collect();
     if !exigen.is_empty() && !plataforma.aislamiento_fuerte {
         return Err(ErrorShield::AislamientoFuerteNoDisponible(format!(
             "las capacidades efectivas {} exigen proceso aislado con controles del SO (§12.2) y el adaptador {} no los aplica: {}",
@@ -300,7 +317,8 @@ pub fn ejecutar_aislado(
     let nonce = generar_nonce();
     let mut comando = Command::new(&ejecutable);
     comando.arg(ARGUMENTO_TRABAJADOR);
-    platform::preparar_comando(&mut comando, &directorio, &nonce);
+    let exigir_fuerte = opciones.exigir_aislamiento_fuerte || !exigen.is_empty();
+    platform::preparar_comando(&mut comando, &directorio, &nonce, exigir_fuerte);
     let hijo = comando.spawn().map_err(|fallo| {
         let _ = std::fs::remove_dir_all(&directorio);
         ErrorShield::Supervisor(format!(
@@ -386,6 +404,7 @@ pub fn ejecutar_aislado(
 
     let limite = Instant::now() + tiempo_maximo;
     let mut listo = false;
+    let mut sandbox_aplicado = "ninguno".to_string();
     let mut mensajes_recibidos = 0_usize;
     let mut bytes_salida = 0_usize;
     let mut ultimo_id = 0_u64;
@@ -466,13 +485,20 @@ pub fn ejecutar_aislado(
         }
 
         match mensaje {
-            MensajeTrabajador::Listo { version } => {
+            MensajeTrabajador::Listo { version, sandbox } => {
                 if listo || version != ipc::VERSION_PROTOCOLO {
                     guardia.terminar();
                     break Err(ErrorShield::Ipc(ErrorIpc(format!(
                         "saludo del trabajador inválido (versión {version})"
                     ))));
                 }
+                if exigir_fuerte && sandbox != "landlock+seccomp" {
+                    guardia.terminar();
+                    break Err(ErrorShield::AislamientoFuerteNoDisponible(format!(
+                        "se exige aislamiento fuerte y el trabajador solo aplicó «{sandbox}»"
+                    )));
+                }
+                sandbox_aplicado = sandbox;
                 listo = true;
             }
             MensajeTrabajador::Salida { texto } => {
@@ -538,6 +564,8 @@ pub fn ejecutar_aislado(
                             bytes_salida,
                             peticiones_atendidas: broker.atendidas(),
                             peticiones_denegadas: broker.denegadas(),
+                            aislamiento_fuerte_aplicado: sandbox_aplicado == "landlock+seccomp",
+                            sandbox_aplicado: sandbox_aplicado.clone(),
                         });
                     }
                     Some(estado) => {
@@ -868,11 +896,30 @@ pub fn ejecutar_trabajador() -> i32 {
         }
     };
     let (limite_pasos, limite_llamadas, limite_bytes, fuente, manifiesto) = inicio;
+    // Sandbox del SO antes de ejecutar código Zor y antes del
+    // saludo: el supervisor sabe qué se aplicó de verdad. Si se
+    // exige aislamiento fuerte y no se puede aplicar entero, se
+    // sale sin ejecutar nada (fallo cerrado).
+    let exigir_fuerte = std::env::var(VARIABLE_EXIGIR_FUERTE).is_ok_and(|valor| valor == "1");
+    let directorio_actual = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let sandbox = match platform::aplicar_sandbox(&directorio_actual) {
+        Ok(nombre) => nombre.to_string(),
+        Err(motivo) => {
+            if exigir_fuerte {
+                eprintln!(
+                    "trabajador Zor Shield sin aislamiento fuerte ({motivo}): no se ejecuta nada"
+                );
+                return 71;
+            }
+            "ninguno".to_string()
+        }
+    };
     let mut escritor = std::io::stdout();
     if ipc::enviar_trabajador(
         &mut escritor,
         &MensajeTrabajador::Listo {
             version: ipc::VERSION_PROTOCOLO,
+            sandbox,
         },
         limite_bytes,
     )
