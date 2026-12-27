@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -148,8 +150,10 @@ private fun ZorStudioRoot() {
     var replaceText by remember { mutableStateOf("") }
     var createName by remember { mutableStateOf("") }
 
-    LaunchedEffect(state.activePath) {
-        if (state.activePath.isNotBlank() && state.activePath !in tabs) tabs = tabs + state.activePath
+    LaunchedEffect(state.activePath, state.files.map { it.path }) {
+        val availablePaths = state.files.map { it.path }.toSet()
+        tabs = tabs.filter { it in availablePaths }
+        if (state.activePath in availablePaths && state.activePath !in tabs) tabs = tabs + state.activePath
     }
     LaunchedEffect(selectedPalette.name, syntaxEnabled, autoCloseEnabled, lineNumbersEnabled, wrapEnabled, symbolBarEnabled, tabSize) {
         uiPrefs.edit()
@@ -531,6 +535,21 @@ private fun EditorScreen(
     syntaxEnabled: Boolean, autoCloseEnabled: Boolean, lineNumbersEnabled: Boolean, wrapEnabled: Boolean, symbolBarEnabled: Boolean,
     tabSize: Int, palette: StudioPalette
 ) {
+    var editorValue by remember(state.activePath) { mutableStateOf(TextFieldValue(state.editorText)) }
+    LaunchedEffect(state.activePath, state.editorText) {
+        if (editorValue.text != state.editorText) {
+            editorValue = TextFieldValue(state.editorText, selection = TextRange(state.editorText.length))
+        }
+    }
+    fun insertAtCursor(value: String) {
+        val start = editorValue.selection.min
+        val end = editorValue.selection.max
+        val nextText = editorValue.text.replaceRange(start, end, value)
+        val cursor = start + value.length
+        editorValue = TextFieldValue(nextText, selection = TextRange(cursor))
+        vm.updateEditor(nextText)
+    }
+
     Column(Modifier.fillMaxSize().background(Black)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Panel).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -546,6 +565,9 @@ private fun EditorScreen(
                     Text("×", color = Dim, modifier = Modifier.clickable {
                         val updated = tabs.filterNot { it == path }
                         onTabs(updated)
+                        if (path == state.activePath) {
+                            updated.lastOrNull()?.let(vm::selectFile) ?: vm.setSection(StudioSection.EXPLORER)
+                        }
                     })
                 }
             }
@@ -559,19 +581,23 @@ private fun EditorScreen(
                     }
                 }
             }
-            var previous by remember(state.activePath) { mutableStateOf(state.editorText) }
             BasicTextField(
-                value = state.editorText,
+                value = editorValue,
                 onValueChange = { incoming ->
                     var next = incoming
-                    if (autoCloseEnabled) {
-                        val added = incoming.length == previous.length + 1
-                        val ch = if (added) incoming.lastOrNull() else null
-                        val closing = when (ch) { '{' -> "}"; '(' -> ")"; '[' -> "]"; '"' -> "\""; '\'' -> "'"; else -> null }
-                        if (closing != null && incoming.length > 0) next = incoming + closing
+                    if (autoCloseEnabled && incoming.text.length == editorValue.text.length + 1) {
+                        val cursor = incoming.selection.start
+                        val typed = incoming.text.getOrNull(cursor - 1)
+                        val closing = when (typed) {
+                            '{' -> "}"; '(' -> ")"; '[' -> "]"; '"' -> "\""; '\'' -> "'"; else -> null
+                        }
+                        if (closing != null && cursor > 0) {
+                            val completed = incoming.text.substring(0, cursor) + closing + incoming.text.substring(cursor)
+                            next = incoming.copy(text = completed, selection = TextRange(cursor))
+                        }
                     }
-                    previous = next
-                    vm.updateEditor(next)
+                    editorValue = next
+                    vm.updateEditor(next.text)
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight().background(Black).padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
@@ -582,7 +608,7 @@ private fun EditorScreen(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii),
                 decorationBox = { inner ->
                     Box {
-                        if (state.editorText.isEmpty()) Text("# Escribe tu programa Zor…", color = Dim, fontFamily = Mono, fontSize = state.fontSize.sp)
+                        if (editorValue.text.isEmpty()) Text("# Escribe tu programa Zor…", color = Dim, fontFamily = Mono, fontSize = state.fontSize.sp)
                         inner()
                     }
                 }
@@ -597,8 +623,10 @@ private fun EditorScreen(
                                 when (symbol) {
                                     "↶" -> vm.undo()
                                     "↷" -> vm.redo()
-                                    "Tab" -> vm.updateEditor(state.editorText + " ".repeat(tabSize))
-                                    else -> vm.updateEditor(state.editorText + symbol)
+                                    "Tab" -> insertAtCursor(" ".repeat(tabSize))
+                                    "←" -> editorValue = editorValue.copy(selection = TextRange((editorValue.selection.start - 1).coerceAtLeast(0)))
+                                    "→" -> editorValue = editorValue.copy(selection = TextRange((editorValue.selection.start + 1).coerceAtMost(editorValue.text.length)))
+                                    else -> insertAtCursor(symbol)
                                 }
                             }.padding(horizontal = 11.dp),
                         contentAlignment = Alignment.Center
