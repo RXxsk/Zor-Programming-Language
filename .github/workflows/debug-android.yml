@@ -101,6 +101,11 @@ jobs:
           grep -F "package: name='dev.vambella.zorstudio'" diagnostics/apk-badging.txt
           grep -F "launchable-activity: name='dev.vambella.zorstudio.MainActivity'" diagnostics/apk-badging.txt
 
+          unzip -l "$APK" | tee diagnostics/apk-native-libraries.txt
+          grep -F 'lib/arm64-v8a/libzor_android_engine.so' diagnostics/apk-native-libraries.txt
+          grep -F 'lib/armeabi-v7a/libzor_android_engine.so' diagnostics/apk-native-libraries.txt
+          grep -F 'lib/x86_64/libzor_android_engine.so' diagnostics/apk-native-libraries.txt
+
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > diagnostics/manifest-tree.txt
           grep -F 'dev.vambella.zorstudio.MainActivity' diagnostics/manifest-tree.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" 2>&1 | tee diagnostics/zipalign.txt
