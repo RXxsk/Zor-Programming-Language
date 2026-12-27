@@ -3,6 +3,30 @@
 Todos los cambios notables de Zor se documentan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar] — Reconciliación con Main y Zor Studio
+
+### Añadido
+
+- Reconciliación con Main (2026-12-26, autorizada por Jefe):
+  Zor Studio gráfico de Main (`ZorStudio-Android/`,
+  `ZorStudio-Linux/`, `ZorStudio-Windows/`, 26 archivos) y
+  `docs/ZOR_STUDIO_CI.md` incorporados a la rama tal cual,
+  verificados por hash contra Main `e791b610`; README combinado
+  sin perder contenido de ninguno; `docs/RECONCILIACION.md` con
+  inventario, conflictos, integración Studio↔`zorc` y diseño de
+  CI. Main no se tocó y la fusión de la rama en Main sigue
+  pendiente de autorización. Los workflows no viajaron en el
+  snapshot (403 sin permiso Workflows): la rama en GitHub aún no
+  tiene CI; `ci.yml` sigue listo en local para subida por web.
+- Ampliación el mismo día: workflows de compilación de Zor
+  Studio Android (APK) y Windows completados en local (triggers
+  con rutas, caché, timeouts, checksum) y corregidas las
+  inconsistencias de `upload-release.yml`; diseño de interfaz
+  AMOLED monocromático blanco y negro en Android, Windows y
+  Linux (fondo negro puro, grises neutros, sin acentos de
+  color); corrección de 5 errores de compilación `Margin`
+  contra eframe 0.29.1 en el código de escritorio.
+
 ## [Sin publicar] — 0.11.0 (Etapa 9: distribución local)
 
 ### Añadido

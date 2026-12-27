@@ -93,8 +93,10 @@ Este plan define etapas verificables. La seguridad se incorpora desde el diseño
 - [x] Editor, abrir/guardar, consola e integración CLI.
   (En la rama: editor de terminal `zorc studio`, servidor LSP
   `zorc studio --lsp`, formateador `zorc formatear` y gramática
-  TextMate. La IDE gráfica vive en Main y no está reconciliada;
-  ver docs/ETAPA_8.md.)
+  TextMate. La IDE gráfica de Main se incorporó a la rama en la
+  reconciliación del 2026-12-26; fusionar la rama en Main sigue
+  pendiente de autorización. Ver docs/ETAPA_8.md y
+  docs/RECONCILIACION.md.)
 - [x] Mostrar permisos y diagnósticos de seguridad.
 - [x] Pruebas.
 
