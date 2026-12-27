@@ -684,10 +684,9 @@ private fun VersionsScreen(
 @Composable
 private fun PreviewScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var refresh by remember { mutableIntStateOf(0) }
-    val htmlFile = state.files.firstOrNull { it.path == state.activePath && it.path.endsWith(".html") }
-        ?: state.files.firstOrNull { it.path.endsWith(".html") }
-    val html = htmlFile?.content
-        ?: "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
+    val html = remember(state.files, state.activePath) {
+        buildPreviewDocument(state.files, state.activePath)
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         PrimaryButton("Actualizar vista", { refresh++ }, Modifier.fillMaxWidth())
@@ -722,6 +721,45 @@ private fun PreviewScreen(state: StudioUiState, vm: ZorStudioViewModel) {
         }
         Text("Vista local · consola JavaScript conectada a Terminal · actualización $refresh", color = Dim, fontSize = 10.sp)
     }
+}
+
+private fun buildPreviewDocument(files: List<ZorFileNode>, activePath: String): String {
+    val htmlFile = files.firstOrNull { it.path == activePath && it.path.endsWith(".html", ignoreCase = true) }
+        ?: files.firstOrNull { it.path.endsWith(".html", ignoreCase = true) }
+        ?: return "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
+
+    val projectFiles = files.associateBy { it.path }
+    val baseDirectory = htmlFile.path.substringBeforeLast('/', "")
+    fun resolveLocalAsset(reference: String): String? {
+        val ref = reference.trim().substringBefore('?').substringBefore('#')
+        if (ref.isBlank() || ref.startsWith("http://", true) || ref.startsWith("https://", true) ||
+            ref.startsWith("//") || ref.startsWith("data:", true) || ref.startsWith("blob:", true) ||
+            ref.startsWith("#")) return null
+
+        val parts = ArrayDeque<String>()
+        val joined = if (ref.startsWith('/')) ref.removePrefix("/") else listOf(baseDirectory, ref).filter { it.isNotBlank() }.joinToString("/")
+        joined.split('/').forEach { part ->
+            when (part) {
+                "", "." -> Unit
+                ".." -> if (parts.isNotEmpty()) parts.removeLast()
+                else -> parts.addLast(part)
+            }
+        }
+        val normalized = parts.joinToString("/")
+        return projectFiles[normalized]?.content
+    }
+
+    val linkPattern = Regex("""<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
+    val scriptPattern = Regex("""<script\b([^>]*?)src\s*=\s*["']([^"']+)["']([^>]*)>\s*</script\s*>""", RegexOption.IGNORE_CASE)
+    var document = linkPattern.replace(htmlFile.content) { match ->
+        val css = resolveLocalAsset(match.groupValues[1])
+        if (css == null) match.value else "<style>\n$css\n</style>"
+    }
+    document = scriptPattern.replace(document) { match ->
+        val script = resolveLocalAsset(match.groupValues[2])
+        if (script == null) match.value else "<script${match.groupValues[1]}${match.groupValues[3]}>\n$script\n</script>"
+    }
+    return document
 }
 
 @Composable
