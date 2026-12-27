@@ -12,6 +12,7 @@
 //! plataforma no lo aplica de verdad, el supervisor falla de forma
 //! cerrada antes de ejecutar nada (degradación segura).
 
+#[cfg(target_os = "linux")]
 pub mod linux;
 pub mod macos;
 pub mod windows;
