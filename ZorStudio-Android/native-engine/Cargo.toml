@@ -1,0 +1,21 @@
+[package]
+name = "zor-android-engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+publish = false
+description = "Adaptador local entre Zor Studio Android y el compilador/runtime oficial de Zor"
+
+[lib]
+name = "zor_android_engine"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+zorc = { path = "../.." }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21.1", default-features = false }

@@ -2,18 +2,23 @@
 
 **La aplicación Android distribuida se construye desde `compose/` con Jetpack Compose y Material 3.** Es la interfaz principal para teléfonos y tabletas.
 
-Consulta [compose/README.md](compose/README.md) para los requisitos, compilación y detalles de permisos.
+El motor local Rust se integra desde `native-engine/` y consume directamente la biblioteca oficial `zorc`. Consulta [compose/README.md](compose/README.md) para requisitos, ABI, compilación y permisos.
 
-## Diseño y permisos
+## Funciones conectadas al motor oficial
 
-- Editor adaptable a pantallas pequeñas, barra de acciones y estado.
-- Crear, abrir, guardar y revisar indentación.
-- Storage Access Framework para abrir/crear documentos con el selector de Android.
-- No solicita permisos generales de almacenamiento ni acceso a todos los archivos.
-- Solo trabaja con los documentos que selecciona el usuario.
+- Editor adaptable y gestión de archivos mediante Storage Access Framework.
+- Análisis completo del lenguaje con el frontend oficial de Zor.
+- Ejecución local en el dispositivo con el runtime intérprete oficial.
+- Generación de Rust seguro mediante el backend oficial desde la terminal.
+- Puente Kotlin/JNI; no requiere servidores ni conexión de red para analizar o ejecutar programas.
 
-## Código Rust conservado
+## Límites actuales
 
-El proyecto Cargo y el código NativeActivity existentes se conservan como implementación anterior y para mantener las pruebas de validación Rust. El workflow de distribución actual compila el APK Compose; no empaqueta la interfaz NativeActivity anterior.
+- La generación de Rust es un artefacto intermedio; todavía no genera un ejecutable Android independiente.
+- La entrada interactiva `pedir` no está conectada a la consola de Android.
+- Las capacidades de archivos, red, cámara y otros recursos del teléfono permanecen denegadas por defecto.
+- La validación de CI no sustituye las pruebas en dispositivos físicos y emuladores.
 
-La revisión de indentación es básica y no sustituye al compilador. Zor todavía no ejecuta ni compila programas reales.
+## Código anterior conservado
+
+El proyecto Cargo/NativeActivity anterior se conserva sin cambios. La aplicación distribuida sigue usando Compose; el motor nuevo se integra como biblioteca nativa y no reemplaza la interfaz.

@@ -4,6 +4,29 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Compila el motor Rust oficial para las ABI Android y lo empaqueta en el APK.
+val zorNativeEngine = rootProject.projectDir.parentFile.resolve("native-engine")
+val zorJniLibs = layout.projectDirectory.dir("src/main/jniLibs")
+val buildZorNative by tasks.registering(Exec::class) {
+    workingDir(rootProject.projectDir.parentFile.parentFile)
+    commandLine(
+        "cargo", "ndk",
+        "-t", "arm64-v8a",
+        "-t", "armeabi-v7a",
+        "-t", "x86_64",
+        "-o", zorJniLibs.asFile.absolutePath,
+        "build",
+        "--manifest-path", zorNativeEngine.resolve("Cargo.toml").absolutePath,
+        "--release"
+    )
+    inputs.files(fileTree(zorNativeEngine) { exclude("target/**") })
+    outputs.dir(zorJniLibs)
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(buildZorNative)
+}
+
 android {
     namespace = "dev.vambella.zorstudio"
     compileSdk = 35

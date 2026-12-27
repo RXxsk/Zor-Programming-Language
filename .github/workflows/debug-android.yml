@@ -6,6 +6,7 @@ on:
       - main
       - feature/plan-desarrollo-zor
       - feature/zor-studio-app
+      - feature/android-local-zor-engine
     paths:
       - "ZorStudio-Android/**"
       - ".github/workflows/debug-android.yml"
@@ -49,11 +50,16 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;26.3.11579264"
           accept-android-sdk-licenses: true
 
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
 
       - name: Create diagnostics directory
         if: always()
@@ -66,6 +72,12 @@ jobs:
           set -o pipefail
           rustc --edition=2021 --test src/validation.rs -o "${RUNNER_TEMP}/zor-validation-tests" 2>&1 | tee "${RUNNER_TEMP}/zor-rust-compile.log"
           "${RUNNER_TEMP}/zor-validation-tests" --nocapture 2>&1 | tee "${RUNNER_TEMP}/zor-rust-tests.log"
+
+      - name: Test native Zor engine adapter
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --manifest-path ZorStudio-Android/native-engine/Cargo.toml 2>&1 | tee "${RUNNER_TEMP}/zor-android-engine-tests.log"
 
       - name: Run Android unit tests, lint and build
         working-directory: ZorStudio-Android/compose
@@ -89,6 +101,11 @@ jobs:
           grep -F "package: name='dev.vambella.zorstudio'" diagnostics/apk-badging.txt
           grep -F "launchable-activity: name='dev.vambella.zorstudio.MainActivity'" diagnostics/apk-badging.txt
 
+          unzip -l "$APK" | tee diagnostics/apk-native-libraries.txt
+          grep -F 'lib/arm64-v8a/libzor_android_engine.so' diagnostics/apk-native-libraries.txt
+          grep -F 'lib/armeabi-v7a/libzor_android_engine.so' diagnostics/apk-native-libraries.txt
+          grep -F 'lib/x86_64/libzor_android_engine.so' diagnostics/apk-native-libraries.txt
+
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > diagnostics/manifest-tree.txt
           grep -F 'dev.vambella.zorstudio.MainActivity' diagnostics/manifest-tree.txt
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" 2>&1 | tee diagnostics/zipalign.txt
@@ -106,6 +123,7 @@ jobs:
           mkdir -p diagnostics/reports
           cp "${RUNNER_TEMP}/zor-rust-compile.log" diagnostics/ 2>/dev/null
           cp "${RUNNER_TEMP}/zor-rust-tests.log" diagnostics/ 2>/dev/null
+          cp "${RUNNER_TEMP}/zor-android-engine-tests.log" diagnostics/ 2>/dev/null
           cp "${RUNNER_TEMP}/zor-gradle-build.log" diagnostics/ 2>/dev/null
           cp -R ZorStudio-Android/compose/app/build/reports/tests diagnostics/reports/ 2>/dev/null
           cp -R ZorStudio-Android/compose/app/build/reports/lint-results* diagnostics/reports/ 2>/dev/null
@@ -121,7 +139,7 @@ jobs:
             echo "- Generated (UTC): $(date -u +'%Y-%m-%d %H:%M:%S')"
             echo
             echo "## Detected compiler/build/test diagnostics"
-            grep -nEi '(^e: |error:|warning:|unresolved reference|FAILURE:|BUILD FAILED|What went wrong:|Execution failed|failed|exception|lint.*error)' diagnostics/zor-gradle-build.log diagnostics/zor-rust-compile.log diagnostics/zor-rust-tests.log 2>/dev/null | tail -n 250 || echo "No matching diagnostic lines were captured."
+            grep -nEi '(^e: |error:|warning:|unresolved reference|FAILURE:|BUILD FAILED|What went wrong:|Execution failed|failed|exception|lint.*error)' diagnostics/zor-gradle-build.log diagnostics/zor-rust-compile.log diagnostics/zor-rust-tests.log diagnostics/zor-android-engine-tests.log 2>/dev/null | tail -n 250 || echo "No matching diagnostic lines were captured."
             echo
             echo "## Reports"
             echo "See attached Gradle unit-test and Android Lint reports, raw build logs, APK validation output and checksums when available."
@@ -145,7 +163,7 @@ jobs:
               echo "- See the zor-android-diagnostics artifact for logs and bug-analysis summary."
             fi
             echo
-            echo "Checks: Rust validation tests, Android unit tests, Android Lint, Gradle build, APK manifest/package validation, zip alignment and APK signature verification."
+            echo "Checks: Rust validation tests, native Zor engine adapter tests, Android unit tests, Android Lint, Gradle build, APK manifest/package validation, zip alignment and APK signature verification."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload diagnostic bundle

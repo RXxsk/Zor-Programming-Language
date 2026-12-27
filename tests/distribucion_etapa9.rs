@@ -39,6 +39,14 @@ fn fuente_minima(base: &Path) -> PathBuf {
     fuente
 }
 
+fn nombre_binario_instalado() -> &'static str {
+    if cfg!(windows) {
+        "zorc.exe"
+    } else {
+        "zorc"
+    }
+}
+
 fn opciones(fuente: &Path, salida: &Path, semilla: Option<String>) -> OpcionesEmpaquetado {
     OpcionesEmpaquetado {
         directorio_fuente: fuente.to_path_buf(),
@@ -136,7 +144,7 @@ fn instalar_ejecutar_y_desinstalar_en_temporal() {
     // Instalar encima no sobrescribe.
     assert!(instalar_paquete(&paquete.ruta, &destino, Some(&publica)).is_err());
 
-    let zorc_instalado = destino.join("bin/zorc");
+    let zorc_instalado = destino.join("bin").join(nombre_binario_instalado());
     let salida = Command::new(&zorc_instalado)
         .arg("ejecutar")
         .arg(destino.join("ejemplos/hola_mundo.zor"))
@@ -254,6 +262,9 @@ fn cli_distribuir_verificar_e_instalar() {
         .output()
         .expect("instalar por CLI");
     assert!(salida.status.success(), "{salida:?}");
-    assert!(destino.join("bin/zorc").is_file());
+    assert!(destino
+        .join("bin")
+        .join(nombre_binario_instalado())
+        .is_file());
     let _ = fs::remove_dir_all(&base);
 }
