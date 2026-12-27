@@ -21,7 +21,7 @@ data class StudioUiState(
     val search: String = "",
     val terminal: List<TerminalLine> = emptyList(),
     val diagnostics: List<String> = emptyList(),
-    val fontSize: Int = 14,
+    val fontSize: Int = 13,
     val showNewFileDialog: Boolean = false,
     val newFileName: String = "",
     val isRunning: Boolean = false
