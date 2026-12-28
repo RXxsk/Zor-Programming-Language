@@ -460,7 +460,7 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: St
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickTile("Nuevo archivo", Icons.Rounded.Add, Modifier.weight(1f), primary = true) { vm.showCreateDialog(true) }
-            QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f), onImport)
+            QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f), onClick = onImport)
         }
         SectionLabel("Plantillas")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
