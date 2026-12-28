@@ -28,14 +28,14 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadState(): StudioUiState {
         val json = prefs.getString("files", null) ?: return StudioUiState(
             darkTheme = prefs.getBoolean("dark", true),
-            fontSize = prefs.getInt("font_size", 14)
+            fontSize = prefs.getInt("font_size", 13)
         )
         return try {
             val obj = JSONObject(json)
             val files = obj.keys().asSequence().map { path -> ZorFileNode(path, obj.getString(path)) }.toList()
             StudioUiState(
                 darkTheme = prefs.getBoolean("dark", true),
-                fontSize = prefs.getInt("font_size", 14),
+                fontSize = prefs.getInt("font_size", 13),
                 files = files,
                 activePath = prefs.getString("active", "src/principal.zor") ?: "src/principal.zor",
                 editorText = files.firstOrNull { it.path == (prefs.getString("active", "src/principal.zor") ?: "") }?.content.orEmpty()
@@ -77,7 +77,7 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
     fun createFile() {
         val raw = _state.value.newFileName.trim().removePrefix("/")
         if (raw.isBlank()) return
-        val path = (if (raw.contains('/')) raw else "src/$raw").let { if (it.endsWith(".zor")) it else "$it.zor" }
+        val path = (if (raw.contains('/')) raw else "src/$raw").let { candidate -> if (candidate.substringAfterLast('/').contains('.')) candidate else "$candidate.zor" }
         if (_state.value.files.any { it.path == path }) {
             appendTerminal("Ya existe un archivo con esa ruta.", true)
             return
@@ -195,15 +195,21 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
             trimmed == "zorc compilar" -> compileCurrentToRust()
             trimmed == "zorc ejecutar" -> executePreview()
             trimmed == "zorc nuevo" -> appendTerminal("$ $trimmed\nUsa Explorador → Nuevo archivo para crear un documento.")
-            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\nComandos: ls, cat, touch, open, rm, run, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
+            trimmed == "help" || trimmed == "ayuda" -> appendTerminal("$ $trimmed\nComandos: ls, cat, touch, open, rm, run archivo.js|archivo.html|archivo.zor, clear, zorc --version, zorc analizar, zorc compilar, zorc ejecutar")
             verb == "ls" -> appendTerminal("$ $trimmed\n" + _state.value.files.joinToString("  ") { it.path })
             verb == "cat" -> {
                 val file = _state.value.files.firstOrNull { it.path == argument }
                 appendTerminal("$ $trimmed\n" + (file?.content ?: "No existe: $argument"), file == null)
             }
             verb == "touch" -> {
+                val path = if (argument.contains('/')) argument else "src/$argument"
                 if (argument.isBlank()) appendTerminal("Indica un nombre de archivo.", true)
-                else createFileWithContent(argument, "")
+                else if (_state.value.files.any { it.path == path }) appendTerminal("Ya existe: $path", true)
+                else {
+                    _state.update { it.copy(files = it.files + ZorFileNode(path, "")) }
+                    persist()
+                    appendTerminal("Creado: $path")
+                }
             }
             verb == "open" -> {
                 val file = _state.value.files.firstOrNull { it.path == argument }
@@ -246,6 +252,18 @@ class ZorStudioViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(files = files, activePath = files.firstOrNull()?.path.orEmpty(), editorText = files.firstOrNull()?.content.orEmpty()) }
         persist()
     }
+
+    fun resetProject() {
+        undo.clear()
+        redo.clear()
+        prefs.edit().clear().apply()
+        _state.value = StudioUiState(darkTheme = true, fontSize = 13)
+        seedProject()
+        selectFile("src/principal.zor")
+        setSection(StudioSection.HOME)
+    }
+
+    fun addPreviewConsoleMessage(text: String, error: Boolean = false) = appendTerminal(text, error)
 
     private fun appendTerminal(text: String, error: Boolean = false) =
         _state.update { it.copy(terminal = (it.terminal + TerminalLine(text, error)).takeLast(300)) }

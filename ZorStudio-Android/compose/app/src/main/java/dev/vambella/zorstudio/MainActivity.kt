@@ -1,6 +1,9 @@
 package dev.vambella.zorstudio
 
 import android.os.Bundle
+import android.view.WindowManager
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -27,16 +30,22 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.vambella.zorstudio.model.*
 import dev.vambella.zorstudio.syntax.ZorSyntaxTransformation
@@ -55,7 +64,10 @@ private val White = Color.White
 private val Mono = FontFamily.Monospace
 
 private data class LocalCommit(val message: String, val files: List<ZorFileNode>, val date: String)
-private data class StudioPalette(val name: String, val accent: Color, val keyword: Color, val string: Color, val tag: Color)
+private data class StudioPalette(
+    val name: String, val accent: Color, val keyword: Color, val string: Color, val tag: Color,
+    val comment: Color = Color(0xFF6A9955), val number: Color = Color(0xFFB5CEA8)
+)
 
 private val palettes = listOf(
     StudioPalette("Zor", Color(0xFF8B8CFF), Color(0xFFFF7AB2), Color(0xFFFFD479), Color(0xFF6EE7F9)),
@@ -85,7 +97,23 @@ private val snippets = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        hideSystemNavigation()
         setContent { ZorStudioRoot() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemNavigation()
+    }
+
+    private fun hideSystemNavigation() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            isAppearanceLightStatusBars = false
+            hide(WindowInsetsCompat.Type.navigationBars())
+        }
     }
 }
 
@@ -111,7 +139,7 @@ private fun ZorStudioRoot() {
     var tabs by remember { mutableStateOf(listOf(state.activePath)) }
     var commitMessage by remember { mutableStateOf("") }
     var commits by remember { mutableStateOf(readLocalCommits(uiPrefs)) }
-    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "Zor") } ?: palettes.first()) }
+    var selectedPalette by remember { mutableStateOf(palettes.firstOrNull { it.name == uiPrefs.getString("palette", "Zor") } ?: palettes.first { it.name == "Zor" }) }
     var syntaxEnabled by remember { mutableStateOf(uiPrefs.getBoolean("syntax", true)) }
     var autoCloseEnabled by remember { mutableStateOf(uiPrefs.getBoolean("autoClose", true)) }
     var lineNumbersEnabled by remember { mutableStateOf(uiPrefs.getBoolean("lineNumbers", true)) }
@@ -122,8 +150,10 @@ private fun ZorStudioRoot() {
     var replaceText by remember { mutableStateOf("") }
     var createName by remember { mutableStateOf("") }
 
-    LaunchedEffect(state.activePath) {
-        if (state.activePath.isNotBlank() && state.activePath !in tabs) tabs = tabs + state.activePath
+    LaunchedEffect(state.activePath, state.files.map { it.path }) {
+        val availablePaths = state.files.map { it.path }.toSet()
+        tabs = tabs.filter { it in availablePaths }
+        if (state.activePath in availablePaths && state.activePath !in tabs) tabs = tabs + state.activePath
     }
     LaunchedEffect(selectedPalette.name, syntaxEnabled, autoCloseEnabled, lineNumbersEnabled, wrapEnabled, symbolBarEnabled, tabSize) {
         uiPrefs.edit()
@@ -148,7 +178,7 @@ private fun ZorStudioRoot() {
 
     ZorTheme(true) {
         Surface(Modifier.fillMaxSize(), color = Black) {
-            Column(Modifier.fillMaxSize().background(Black).statusBarsPadding()) {
+            Column(Modifier.fillMaxSize().background(Black).imePadding()) {
                 StudioHeader(
                     state = state,
                     onSearch = { commandPalette = true },
@@ -179,7 +209,7 @@ private fun ZorStudioRoot() {
                             state, vm, commitMessage, { commitMessage = it }, commits,
                             { commits = it }
                         )
-                        StudioSection.PREVIEW -> PreviewScreen(state)
+                        StudioSection.PREVIEW -> PreviewScreen(state, vm)
                         StudioSection.TERMINAL -> TerminalScreen(state, vm)
                         StudioSection.SNIPPETS, StudioSection.AI -> SnippetsScreen(state, vm)
                         StudioSection.EXTENSIONS -> ExtensionsScreen(
@@ -193,8 +223,24 @@ private fun ZorStudioRoot() {
                         StudioSection.SETTINGS, StudioSection.MORE -> SettingsScreen(
                             state, vm, tabSize, { tabSize = it },
                             onNavigate = vm::setSection,
-                            onShowAll = { vm.setSection(StudioSection.HOME) },
-                            onExport = { exportLauncher.launch(state.activePath.substringAfterLast('/')) }
+                            onShowAll = { commandPalette = true },
+                            onExport = { exportLauncher.launch(state.activePath.substringAfterLast('/')) },
+                            onReset = {
+                                uiPrefs.edit().clear().apply()
+                                commits = emptyList()
+                                selectedPalette = palettes.first { it.name == "Zor" }
+                                syntaxEnabled = true
+                                autoCloseEnabled = true
+                                lineNumbersEnabled = true
+                                wrapEnabled = false
+                                symbolBarEnabled = true
+                                tabSize = 2
+                                tabs = listOf("src/principal.zor")
+                                commitMessage = ""
+                                replaceText = ""
+                                createName = ""
+                                vm.resetProject()
+                            }
                         )
                     }
                 }
@@ -250,7 +296,7 @@ private fun StudioHeader(state: StudioUiState, onSearch: () -> Unit, onRun: () -
         else -> "Ajustes"
     }
     Row(
-        Modifier.fillMaxWidth().height(68.dp).background(Black).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(68.dp).background(Black).padding(start = 18.dp, end = 18.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -314,8 +360,8 @@ private fun StudioNavigation(active: StudioSection, onSelect: (StudioSection) ->
 @Composable
 private fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
     )
 }
@@ -349,7 +395,7 @@ private fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier 
     Button(
         onClick = onClick,
         modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Black),
         contentPadding = PaddingValues(horizontal = 13.dp)
     ) {
@@ -366,7 +412,7 @@ private fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifie
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(8.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Line),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
     ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
@@ -384,34 +430,49 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: St
                 }
             }
         }
-        StudioCard {
-            Column(Modifier.fillMaxWidth().heightIn(min = 125.dp).background(Black, RoundedCornerShape(14.dp)).padding(13.dp)) {
-                Text(state.files.firstOrNull { it.path == state.activePath }?.content?.lines()?.take(7)?.joinToString("\n").orEmpty(),
-                    color = palette.string, fontFamily = Mono, fontSize = 11.sp, lineHeight = 17.sp)
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF0C0C11), RoundedCornerShape(26.dp))
+                .border(1.dp, Color(0xFF2B2B38), RoundedCornerShape(26.dp))
+        ) {
+            Box(
+                Modifier.fillMaxWidth().height(156.dp).background(Black, RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp))
+                    .padding(16.dp)
+            ) {
+                Text(
+                    state.files.firstOrNull { it.path == state.activePath }?.content?.lines()?.take(7)?.joinToString("\n").orEmpty(),
+                    color = palette.string, fontFamily = Mono, fontSize = 10.sp, lineHeight = 15.sp
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(state.activePath.substringAfterLast('/'), color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Continuar editando", color = Dim, fontSize = 10.sp)
-                }
-                PrimaryButton("Abrir", { vm.setSection(StudioSection.CODE) })
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(state.activePath.substringAfterLast('.').take(4).uppercase(), color = fileAccent(state.activePath),
+                    fontFamily = Mono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(state.activePath.substringAfterLast('/'), color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.background(White, CircleShape).clickable { vm.setSection(StudioSection.CODE) }
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                ) { Text("Continuar", color = Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile("Nuevo archivo", Icons.Rounded.Add, Modifier.weight(1f)) { vm.showCreateDialog(true) }
-            QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f), onImport)
+            QuickTile("Nuevo archivo", Icons.Rounded.Add, Modifier.weight(1f), primary = true) { vm.showCreateDialog(true) }
+            QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f), onClick = onImport)
         }
         SectionLabel("Plantillas")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             templates.forEach { (name, code) ->
                 Column(
-                    Modifier.width(138.dp).background(Panel, RoundedCornerShape(18.dp))
+                    Modifier.width(134.dp).background(Panel, RoundedCornerShape(18.dp))
                         .border(1.dp, Line, RoundedCornerShape(18.dp))
                         .clickable { onTemplate(name) }.padding(9.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(Modifier.fillMaxWidth().height(78.dp).background(Black, RoundedCornerShape(12.dp)).padding(7.dp)) {
-                        Text(code.lines().take(5).joinToString("\n"), color = palette.keyword, fontSize = 8.sp, lineHeight = 12.sp, fontFamily = Mono)
+                    Box(Modifier.fillMaxWidth().height(88.dp).background(Black, RoundedCornerShape(12.dp)).padding(7.dp)) {
+                        Text(code.lines().take(5).joinToString("\n"), color = palette.keyword, fontSize = 6.sp, lineHeight = 9.sp, fontFamily = Mono)
                     }
                     Text(name, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -426,15 +487,20 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: St
 }
 
 @Composable
-private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickTile(
+    label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier,
+    primary: Boolean = false, onClick: () -> Unit
+) {
+    val fill = if (primary) White else Panel
+    val foreground = if (primary) Black else White
     Row(
-        modifier.background(Panel, RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(14.dp),
+        modifier.background(fill, RoundedCornerShape(18.dp)).border(1.dp, if (primary) White else Line, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(icon, null, tint = White, modifier = Modifier.size(21.dp))
-        Text(label, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Icon(icon, null, tint = foreground, modifier = Modifier.size(21.dp))
+        Text(label, color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -492,8 +558,27 @@ private fun EditorScreen(
     syntaxEnabled: Boolean, autoCloseEnabled: Boolean, lineNumbersEnabled: Boolean, wrapEnabled: Boolean, symbolBarEnabled: Boolean,
     tabSize: Int, palette: StudioPalette
 ) {
+    var editorValue by remember(state.activePath) { mutableStateOf(TextFieldValue(state.editorText)) }
+    LaunchedEffect(state.activePath, state.editorText) {
+        if (editorValue.text != state.editorText) {
+            editorValue = TextFieldValue(state.editorText, selection = TextRange(state.editorText.length))
+        }
+    }
+    fun insertAtCursor(value: String) {
+        val start = editorValue.selection.min
+        val end = editorValue.selection.max
+        val nextText = editorValue.text.replaceRange(start, end, value)
+        val cursor = start + value.length
+        editorValue = TextFieldValue(nextText, selection = TextRange(cursor))
+        vm.updateEditor(nextText)
+    }
+
+    val cursorOffset = editorValue.selection.start.coerceIn(0, editorValue.text.length)
+    val cursorPrefix = editorValue.text.substring(0, cursorOffset)
+    val cursorLine = cursorPrefix.count { it == '\n' } + 1
+    val cursorColumn = cursorPrefix.substringAfterLast('\n').length + 1
     Column(Modifier.fillMaxSize().background(Black)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Panel).padding(horizontal = 8.dp, vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Black).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { path ->
                 Row(
@@ -507,6 +592,9 @@ private fun EditorScreen(
                     Text("×", color = Dim, modifier = Modifier.clickable {
                         val updated = tabs.filterNot { it == path }
                         onTabs(updated)
+                        if (path == state.activePath) {
+                            updated.lastOrNull()?.let(vm::selectFile) ?: vm.setSection(StudioSection.EXPLORER)
+                        }
                     })
                 }
             }
@@ -520,43 +608,55 @@ private fun EditorScreen(
                     }
                 }
             }
-            var previous by remember(state.activePath) { mutableStateOf(state.editorText) }
             BasicTextField(
-                value = state.editorText,
+                value = editorValue,
                 onValueChange = { incoming ->
                     var next = incoming
-                    if (autoCloseEnabled) {
-                        val added = incoming.length == previous.length + 1
-                        val ch = if (added) incoming.lastOrNull() else null
-                        val closing = when (ch) { '{' -> "}"; '(' -> ")"; '[' -> "]"; '"' -> "\""; '\'' -> "'"; else -> null }
-                        if (closing != null && incoming.length > 0) next = incoming + closing
+                    if (autoCloseEnabled && incoming.text.length == editorValue.text.length + 1) {
+                        val cursor = incoming.selection.start
+                        val typed = incoming.text.getOrNull(cursor - 1)
+                        val closing = when (typed) {
+                            '{' -> "}"; '(' -> ")"; '[' -> "]"; '"' -> "\""; '\'' -> "'"; else -> null
+                        }
+                        if (closing != null && cursor > 0) {
+                            val completed = incoming.text.substring(0, cursor) + closing + incoming.text.substring(cursor)
+                            next = incoming.copy(text = completed, selection = TextRange(cursor))
+                        }
                     }
-                    previous = next
-                    vm.updateEditor(next)
+                    editorValue = next
+                    vm.updateEditor(next.text)
                 },
-                modifier = Modifier.weight(1f).fillMaxHeight().background(Black).padding(10.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight().background(Black)
+                    .then(if (wrapEnabled) Modifier else Modifier.horizontalScroll(rememberScrollState()))
+                    .padding(10.dp),
                 textStyle = TextStyle(color = Foreground, fontFamily = Mono, fontSize = state.fontSize.sp, lineHeight = (state.fontSize + 8).sp),
-                visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                visualTransformation = if (syntaxEnabled) ZorSyntaxTransformation(
+                    language = state.activePath.substringAfterLast('.', "zor").lowercase(),
+                    commentColor = palette.comment, stringColor = palette.string, keywordColor = palette.keyword,
+                    commandColor = palette.tag, numberColor = palette.number
+                ) else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii),
                 decorationBox = { inner ->
                     Box {
-                        if (state.editorText.isEmpty()) Text("# Escribe tu programa Zor…", color = Dim, fontFamily = Mono, fontSize = state.fontSize.sp)
+                        if (editorValue.text.isEmpty()) Text("# Escribe tu programa Zor…", color = Dim, fontFamily = Mono, fontSize = state.fontSize.sp)
                         inner()
                     }
                 }
             )
         }
         if (symbolBarEnabled) {
-            Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().background(Black).horizontalScroll(rememberScrollState()).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Tab", "←", "→", "↶", "↷", "{", "}", "(", ")", "[", "]", "<", ">", "/", ";", "=", "\"").forEach { symbol ->
                     Box(
-                        Modifier.widthIn(min = 40.dp).height(40.dp).background(Raised, RoundedCornerShape(10.dp))
+                        Modifier.widthIn(min = 40.dp).height(40.dp).background(Color(0xFF121218), RoundedCornerShape(10.dp))
                             .clickable {
                                 when (symbol) {
                                     "↶" -> vm.undo()
                                     "↷" -> vm.redo()
-                                    "Tab" -> vm.updateEditor(state.editorText + " ".repeat(tabSize))
-                                    else -> vm.updateEditor(state.editorText + symbol)
+                                    "Tab" -> insertAtCursor(" ".repeat(tabSize))
+                                    "←" -> editorValue = editorValue.copy(selection = TextRange((editorValue.selection.start - 1).coerceAtLeast(0)))
+                                    "→" -> editorValue = editorValue.copy(selection = TextRange((editorValue.selection.start + 1).coerceAtMost(editorValue.text.length)))
+                                    else -> insertAtCursor(symbol)
                                 }
                             }.padding(horizontal = 11.dp),
                         contentAlignment = Alignment.Center
@@ -564,12 +664,13 @@ private fun EditorScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Panel).border(1.dp, Line).padding(horizontal = 12.dp, vertical = 5.dp),
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Row(Modifier.fillMaxWidth().background(Black).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("⎇ main", color = palette.accent, fontSize = 10.sp)
-            Text("${state.editorText.count { it == '\n' } + 1} líneas", color = Dim, fontSize = 10.sp)
-            Text("UTF-8", color = Dim, fontSize = 10.sp)
-            Text(state.activePath.substringAfterLast('.').uppercase(), color = Dim, fontSize = 10.sp)
+            Text("⎇ main", color = palette.accent, fontSize = 11.sp)
+            Text("Lín $cursorLine, Col $cursorColumn", color = Dim, fontSize = 11.sp)
+            Text("UTF-8", color = Dim, fontSize = 11.sp)
+            Text(state.activePath.substringAfterLast('.').uppercase(), color = Dim, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Analizar", vm::analyze, Modifier.weight(1f))
@@ -617,10 +718,10 @@ private fun VersionsScreen(
     val changed = state.files.filter { file -> baseline.none { it.path == file.path && it.content == file.content } }
     val deleted = baseline.filter { old -> state.files.none { it.path == old.path } }
     PageColumn {
-        PageHeading("Versiones", "Historial local (no es Git real)")
+        SectionLabel("Historial local (no es Git real)")
         OutlinedTextField(message, onMessage, Modifier.fillMaxWidth(), placeholder = { Text("Mensaje del commit") }, singleLine = true)
         PrimaryButton("Guardar commit", {
-            if (changed.isNotEmpty()) {
+            if (changed.isNotEmpty() || deleted.isNotEmpty()) {
                 onCommits(listOf(LocalCommit(message.ifBlank { "Sin mensaje" }, state.files.toList(), java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("es")).format(java.util.Date()))).plus(commits).take(20))
                 onMessage("")
             }
@@ -646,41 +747,105 @@ private fun VersionsScreen(
 }
 
 @Composable
-private fun PreviewScreen(state: StudioUiState) {
+private fun PreviewScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var refresh by remember { mutableIntStateOf(0) }
+    val html = remember(state.files, state.activePath) {
+        buildPreviewDocument(state.files, state.activePath)
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         PrimaryButton("Actualizar vista", { refresh++ }, Modifier.fillMaxWidth())
         key(refresh) {
             AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    webViewClient = WebViewClient()
-                }
-            },
-            update = { webView ->
-                val htmlFile = state.files.firstOrNull { it.path.endsWith(".html") }
-                val html = htmlFile?.content ?: "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
-                webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-            },
-            modifier = Modifier.weight(1f).fillMaxWidth().background(White, RoundedCornerShape(10.dp))
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        webViewClient = WebViewClient()
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                val isError = message.messageLevel() == ConsoleMessage.MessageLevel.ERROR
+                                vm.addPreviewConsoleMessage(
+                                    "[JS ${message.messageLevel().name}] ${message.message()} (${message.sourceId()}:${message.lineNumber()})",
+                                    isError
+                                )
+                                return true
+                            }
+                        }
+                    }
+                },
+                update = { webView ->
+                    if (webView.tag != html) {
+                        webView.tag = html
+                        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth().background(White, RoundedCornerShape(10.dp))
             )
         }
-        Text("Vista local · sin publicar · actualización $refresh", color = Dim, fontSize = 10.sp)
+        Text("Vista local · consola JavaScript conectada a Terminal · actualización $refresh", color = Dim, fontSize = 10.sp)
     }
+}
+
+private fun buildPreviewDocument(files: List<ZorFileNode>, activePath: String): String {
+    val htmlFile = files.firstOrNull { it.path == activePath && it.path.endsWith(".html", ignoreCase = true) }
+        ?: files.firstOrNull { it.path == "index.html" }
+        ?: files.firstOrNull { it.path.endsWith(".html", ignoreCase = true) }
+        ?: return "<html><body style='font-family:sans-serif;padding:24px'><h2>Vista previa Zor</h2><p>Crea un archivo HTML para mostrar una vista previa.</p></body></html>"
+
+    val projectFiles = files.associateBy { it.path }
+    val baseDirectory = htmlFile.path.substringBeforeLast('/', "")
+    fun resolveLocalAsset(reference: String): String? {
+        val ref = reference.trim().substringBefore('?').substringBefore('#')
+        if (ref.isBlank() || ref.startsWith("http://", true) || ref.startsWith("https://", true) ||
+            ref.startsWith("//") || ref.startsWith("data:", true) || ref.startsWith("blob:", true) ||
+            ref.startsWith("#")) return null
+
+        val parts = ArrayDeque<String>()
+        val joined = if (ref.startsWith('/')) ref.removePrefix("/") else listOf(baseDirectory, ref).filter { it.isNotBlank() }.joinToString("/")
+        joined.split('/').forEach { part ->
+            when (part) {
+                "", "." -> Unit
+                ".." -> if (parts.isNotEmpty()) parts.removeLast()
+                else -> parts.addLast(part)
+            }
+        }
+        val normalized = parts.joinToString("/")
+        return projectFiles[normalized]?.content
+    }
+
+    val linkPattern = Regex("""<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
+    val scriptPattern = Regex("""<script\b([^>]*?)src\s*=\s*["']([^"']+)["']([^>]*)>\s*</script\s*>""", RegexOption.IGNORE_CASE)
+    var document = linkPattern.replace(htmlFile.content) { match ->
+        val css = resolveLocalAsset(match.groupValues[1])
+        if (css == null) match.value else "<style>\n$css\n</style>"
+    }
+    document = scriptPattern.replace(document) { match ->
+        val script = resolveLocalAsset(match.groupValues[2])
+        if (script == null) match.value else "<script${match.groupValues[1]}${match.groupValues[3]}>\n$script\n</script>"
+    }
+    return document
 }
 
 @Composable
 private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     var command by remember { mutableStateOf("") }
+    var jsRunner by remember { mutableStateOf<WebView?>(null) }
+    DisposableEffect(jsRunner) {
+        onDispose {
+            jsRunner?.stopLoading()
+            jsRunner?.destroy()
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("CONSOLE", color = Dim, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Terminal", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Zor terminal · ejecución local", color = Dim, fontSize = 11.sp)
+                Text("Zor y JavaScript · ejecución local", color = Dim, fontSize = 11.sp)
             }
             IconButton(onClick = { vm.runCommand("clear") }) { Icon(Icons.Rounded.DeleteSweep, "Limpiar", tint = White) }
         }
@@ -695,17 +860,81 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
                 Text("›", color = White, fontSize = 20.sp)
                 BasicTextField(command, { command = it }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp),
                     textStyle = TextStyle(color = White, fontFamily = Mono, fontSize = 12.sp),
-                    decorationBox = { inner -> Box { if (command.isEmpty()) Text("run principal.zor", color = Dim, fontSize = 12.sp); inner() } })
-                IconButton(onClick = { vm.runCommand(command); command = "" }) { Icon(Icons.Rounded.Send, "Enviar", tint = White) }
+                    decorationBox = { inner -> Box { if (command.isEmpty()) Text("run app.js", color = Dim, fontSize = 12.sp); inner() } })
+                IconButton(onClick = {
+                    val submitted = command.trim()
+                    val parts = submitted.split(Regex("\\s+"), limit = 2)
+                    val requestedPath = parts.getOrNull(1).orEmpty().trim()
+                    val target = if (requestedPath.isBlank()) {
+                        state.files.firstOrNull { it.path == state.activePath }
+                    } else {
+                        state.files.firstOrNull {
+                            it.path == requestedPath || it.path.substringAfterLast('/') == requestedPath
+                        }
+                    }
+                    if (parts.firstOrNull() == "run" && target != null) {
+                        when {
+                            target.path.endsWith(".js", ignoreCase = true) -> {
+                                vm.addPreviewConsoleMessage("> run ${target.path}")
+                                val runner = jsRunner
+                                if (runner == null) {
+                                    vm.addPreviewConsoleMessage("El motor JavaScript local todavía no está listo.", true)
+                                } else {
+                                    runner.tag = target.content
+                                    runner.loadDataWithBaseURL(null, "<html><head></head><body></body></html>", "text/html", "UTF-8", null)
+                                }
+                            }
+                            target.path.endsWith(".html", ignoreCase = true) -> {
+                                vm.selectFile(target.path)
+                                vm.setSection(StudioSection.PREVIEW)
+                            }
+                            target.path.endsWith(".zor", ignoreCase = true) -> vm.runCommand("run ${target.path}")
+                            else -> vm.runCommand(submitted)
+                        }
+                    } else {
+                        vm.runCommand(submitted)
+                    }
+                    command = ""
+                }) { Icon(Icons.Rounded.Send, "Enviar", tint = White) }
             }
         }
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    alpha = 0f
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                            vm.addPreviewConsoleMessage(
+                                "[JS ${message.messageLevel().name}] ${message.message()} (${message.sourceId()}:${message.lineNumber()})",
+                                message.messageLevel() == ConsoleMessage.MessageLevel.ERROR
+                            )
+                            return true
+                        }
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            val source = view.tag as? String ?: return
+                            view.tag = null
+                            view.evaluateJavascript("(0, eval)(${JSONObject.quote(source)})", null)
+                        }
+                    }
+                    jsRunner = this
+                }
+            },
+            modifier = Modifier.size(1.dp)
+        )
     }
 }
 
 @Composable
 private fun SnippetsScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     PageColumn {
-        PageHeading("Snippets", "Fragmentos listos para insertar", "BIBLIOTECA")
+        
         snippets.forEach { (title, code) ->
             StudioCard {
                 Text(title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -728,7 +957,7 @@ private fun ExtensionsScreen(
     symbols: Boolean, onSymbols: (Boolean) -> Unit
 ) {
     PageColumn {
-        PageHeading("Extensiones", "Funciones del editor", "EDITOR")
+        
         ExtensionToggle("Colores de sintaxis", "Resalta palabras, textos y etiquetas", syntax, onSyntax)
         ExtensionToggle("Autocierre", "Cierra llaves, paréntesis y comillas", autoClose, onAutoClose)
         ExtensionToggle("Números de línea", "Se ocultan con ajuste de línea", numbers, onNumbers)
@@ -739,20 +968,26 @@ private fun ExtensionsScreen(
 
 @Composable
 private fun ExtensionToggle(title: String, description: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).border(1.dp, Line, RoundedCornerShape(13.dp)).padding(13.dp),
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).border(width = 0.dp, color = Color.Transparent),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Dim, fontSize = 10.sp)
+            Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = Dim, fontSize = 11.sp)
         }
-        Switch(checked = enabled, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor = Black, checkedTrackColor = White))
+        Box(
+            Modifier.size(44.dp, 24.dp).background(if (enabled) Color(0xFF3794FF) else Color(0xFF333333), CircleShape)
+                .clickable { onChange(!enabled) }.padding(3.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(Modifier.offset(x = if (enabled) 20.dp else 0.dp).size(18.dp).background(White, CircleShape))
+        }
     }
 }
 
 @Composable
 private fun ThemesScreen(selected: StudioPalette, onSelect: (StudioPalette) -> Unit) {
     PageColumn {
-        PageHeading("Temas", "Fondo AMOLED con distintos colores de código")
+        SectionLabel("Fondo AMOLED con distintos colores de código")
         palettes.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { palette ->
@@ -775,10 +1010,11 @@ private fun ThemesScreen(selected: StudioPalette, onSelect: (StudioPalette) -> U
 @Composable
 private fun SettingsScreen(
     state: StudioUiState, vm: ZorStudioViewModel, tabSize: Int, onTabSize: (Int) -> Unit,
-    onNavigate: (StudioSection) -> Unit, onShowAll: () -> Unit, onExport: () -> Unit
+    onNavigate: (StudioSection) -> Unit, onShowAll: () -> Unit, onExport: () -> Unit, onReset: () -> Unit
 ) {
+    var confirmReset by remember { mutableStateOf(false) }
     PageColumn {
-        PageHeading("Ajustes", "Herramientas y personalización")
+        
         SectionLabel("Herramientas")
         ToolGrid(
             listOf(
@@ -813,10 +1049,31 @@ private fun SettingsScreen(
         StudioCard {
             SecondaryButton("Ver todas las pantallas", onShowAll, Modifier.fillMaxWidth())
             SecondaryButton("Descargar archivo actual", onExport, Modifier.fillMaxWidth())
-            TextButton(onClick = { vm.showCreateDialog(true) }) { Text("Crear archivo", color = White) }
+            Button(
+                onClick = { confirmReset = true },
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5D5D), contentColor = White)
+            ) { Text("Borrar todo", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
         SectionLabel("Zor 1.1")
         Text("Zor Studio · Android · Motor local", color = Dim, fontSize = 10.sp)
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("¿Borrar todos los datos?", color = White) },
+            text = { Text("Se eliminarán los archivos, el historial local y los ajustes de Zor Studio. Se restaurará el proyecto inicial.", color = Dim) },
+            confirmButton = {
+                TextButton(onClick = { confirmReset = false; onReset() }) {
+                    Text("Borrar todo", color = Color(0xFFFF5D5D))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Cancelar", color = White) }
+            },
+            containerColor = Panel
+        )
     }
 }
 
@@ -826,16 +1083,16 @@ private fun ToolGrid(items: List<Triple<String, androidx.compose.ui.graphics.vec
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             row.forEach { (label, icon, section) ->
                 Column(
-                    Modifier.weight(1f).background(Panel, RoundedCornerShape(19.dp))
-                        .border(1.dp, Line, RoundedCornerShape(19.dp))
-                        .clickable { onNavigate(section) }.padding(14.dp),
+                    Modifier.weight(1f).background(Panel, RoundedCornerShape(22.dp))
+                        .border(1.dp, Line, RoundedCornerShape(22.dp))
+                        .clickable { onNavigate(section) }.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Box(Modifier.size(40.dp).background(Raised, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).background(Raised, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         Icon(icon, null, tint = White)
                     }
-                    Text(label, color = White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Abrir herramienta", color = Dim, fontSize = 9.sp)
+                    Text(label, color = White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("Abrir herramienta", color = Dim, fontSize = 12.sp)
                 }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))

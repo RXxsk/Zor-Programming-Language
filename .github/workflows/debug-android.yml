@@ -10,12 +10,15 @@ on:
       - feature/android-local-zor-engine
       - feature/android-professional-amoled-ui
       - feature/android-compose-html-reference
+      - feature/android-immersive-layout-polish
     paths:
       - "ZorStudio-Android/**"
       - ".github/workflows/debug-android.yml"
   pull_request:
     branches:
       - main
+      - feature/android-compose-html-reference
+      - feature/android-immersive-layout-polish
     paths:
       - "ZorStudio-Android/**"
       - ".github/workflows/debug-android.yml"
