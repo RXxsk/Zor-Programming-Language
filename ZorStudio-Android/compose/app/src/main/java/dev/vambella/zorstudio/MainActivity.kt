@@ -718,7 +718,7 @@ private fun VersionsScreen(
     val changed = state.files.filter { file -> baseline.none { it.path == file.path && it.content == file.content } }
     val deleted = baseline.filter { old -> state.files.none { it.path == old.path } }
     PageColumn {
-        PageHeading("Versiones", "Historial local (no es Git real)")
+        SectionLabel("Historial local (no es Git real)")
         OutlinedTextField(message, onMessage, Modifier.fillMaxWidth(), placeholder = { Text("Mensaje del commit") }, singleLine = true)
         PrimaryButton("Guardar commit", {
             if (changed.isNotEmpty() || deleted.isNotEmpty()) {
@@ -934,7 +934,7 @@ private fun TerminalScreen(state: StudioUiState, vm: ZorStudioViewModel) {
 @Composable
 private fun SnippetsScreen(state: StudioUiState, vm: ZorStudioViewModel) {
     PageColumn {
-        PageHeading("Snippets", "Fragmentos listos para insertar", "BIBLIOTECA")
+        
         snippets.forEach { (title, code) ->
             StudioCard {
                 Text(title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -957,7 +957,7 @@ private fun ExtensionsScreen(
     symbols: Boolean, onSymbols: (Boolean) -> Unit
 ) {
     PageColumn {
-        PageHeading("Extensiones", "Funciones del editor", "EDITOR")
+        
         ExtensionToggle("Colores de sintaxis", "Resalta palabras, textos y etiquetas", syntax, onSyntax)
         ExtensionToggle("Autocierre", "Cierra llaves, paréntesis y comillas", autoClose, onAutoClose)
         ExtensionToggle("Números de línea", "Se ocultan con ajuste de línea", numbers, onNumbers)
@@ -968,20 +968,26 @@ private fun ExtensionsScreen(
 
 @Composable
 private fun ExtensionToggle(title: String, description: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(13.dp)).border(1.dp, Line, RoundedCornerShape(13.dp)).padding(13.dp),
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).border(width = 0.dp, color = Color.Transparent),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Dim, fontSize = 10.sp)
+            Text(title, color = White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = Dim, fontSize = 11.sp)
         }
-        Switch(checked = enabled, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor = Black, checkedTrackColor = White))
+        Box(
+            Modifier.size(44.dp, 24.dp).background(if (enabled) Color(0xFF3794FF) else Color(0xFF333333), CircleShape)
+                .clickable { onChange(!enabled) }.padding(3.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(Modifier.offset(x = if (enabled) 20.dp else 0.dp).size(18.dp).background(White, CircleShape))
+        }
     }
 }
 
 @Composable
 private fun ThemesScreen(selected: StudioPalette, onSelect: (StudioPalette) -> Unit) {
     PageColumn {
-        PageHeading("Temas", "Fondo AMOLED con distintos colores de código")
+        SectionLabel("Fondo AMOLED con distintos colores de código")
         palettes.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { palette ->
@@ -1008,7 +1014,7 @@ private fun SettingsScreen(
 ) {
     var confirmReset by remember { mutableStateOf(false) }
     PageColumn {
-        PageHeading("Ajustes", "Herramientas y personalización")
+        
         SectionLabel("Herramientas")
         ToolGrid(
             listOf(
@@ -1079,14 +1085,14 @@ private fun ToolGrid(items: List<Triple<String, androidx.compose.ui.graphics.vec
                 Column(
                     Modifier.weight(1f).background(Panel, RoundedCornerShape(22.dp))
                         .border(1.dp, Line, RoundedCornerShape(22.dp))
-                        .clickable { onNavigate(section) }.padding(14.dp),
+                        .clickable { onNavigate(section) }.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Box(Modifier.size(40.dp).background(Raised, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).background(Raised, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         Icon(icon, null, tint = White)
                     }
-                    Text(label, color = White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Abrir herramienta", color = Dim, fontSize = 9.sp)
+                    Text(label, color = White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("Abrir herramienta", color = Dim, fontSize = 12.sp)
                 }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
