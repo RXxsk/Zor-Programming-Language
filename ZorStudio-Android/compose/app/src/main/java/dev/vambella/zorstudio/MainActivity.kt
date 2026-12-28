@@ -430,34 +430,49 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: St
                 }
             }
         }
-        StudioCard {
-            Column(Modifier.fillMaxWidth().heightIn(min = 125.dp).background(Black, RoundedCornerShape(14.dp)).padding(13.dp)) {
-                Text(state.files.firstOrNull { it.path == state.activePath }?.content?.lines()?.take(7)?.joinToString("\n").orEmpty(),
-                    color = palette.string, fontFamily = Mono, fontSize = 11.sp, lineHeight = 17.sp)
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF0C0C11), RoundedCornerShape(26.dp))
+                .border(1.dp, Color(0xFF2B2B38), RoundedCornerShape(26.dp))
+        ) {
+            Box(
+                Modifier.fillMaxWidth().height(156.dp).background(Black, RoundedCornerShape(topStart = 25.dp, topEnd = 25.dp))
+                    .padding(16.dp)
+            ) {
+                Text(
+                    state.files.firstOrNull { it.path == state.activePath }?.content?.lines()?.take(7)?.joinToString("\n").orEmpty(),
+                    color = palette.string, fontFamily = Mono, fontSize = 10.sp, lineHeight = 15.sp
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(state.activePath.substringAfterLast('/'), color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Continuar editando", color = Dim, fontSize = 10.sp)
-                }
-                PrimaryButton("Abrir", { vm.setSection(StudioSection.CODE) })
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(state.activePath.substringAfterLast('.').take(4).uppercase(), color = fileAccent(state.activePath),
+                    fontFamily = Mono, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(state.activePath.substringAfterLast('/'), color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.background(White, CircleShape).clickable { vm.setSection(StudioSection.CODE) }
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                ) { Text("Continuar", color = Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile("Nuevo archivo", Icons.Rounded.Add, Modifier.weight(1f)) { vm.showCreateDialog(true) }
+            QuickTile("Nuevo archivo", Icons.Rounded.Add, Modifier.weight(1f), primary = true) { vm.showCreateDialog(true) }
             QuickTile("Abrir del teléfono", Icons.Rounded.FolderOpen, Modifier.weight(1f), onImport)
         }
         SectionLabel("Plantillas")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             templates.forEach { (name, code) ->
                 Column(
-                    Modifier.width(138.dp).background(Panel, RoundedCornerShape(18.dp))
+                    Modifier.width(134.dp).background(Panel, RoundedCornerShape(18.dp))
                         .border(1.dp, Line, RoundedCornerShape(18.dp))
                         .clickable { onTemplate(name) }.padding(9.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(Modifier.fillMaxWidth().height(78.dp).background(Black, RoundedCornerShape(12.dp)).padding(7.dp)) {
-                        Text(code.lines().take(5).joinToString("\n"), color = palette.keyword, fontSize = 8.sp, lineHeight = 12.sp, fontFamily = Mono)
+                    Box(Modifier.fillMaxWidth().height(88.dp).background(Black, RoundedCornerShape(12.dp)).padding(7.dp)) {
+                        Text(code.lines().take(5).joinToString("\n"), color = palette.keyword, fontSize = 6.sp, lineHeight = 9.sp, fontFamily = Mono)
                     }
                     Text(name, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -472,15 +487,20 @@ private fun HomeScreen(state: StudioUiState, vm: ZorStudioViewModel, palette: St
 }
 
 @Composable
-private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickTile(
+    label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier,
+    primary: Boolean = false, onClick: () -> Unit
+) {
+    val fill = if (primary) White else Panel
+    val foreground = if (primary) Black else White
     Row(
-        modifier.background(Panel, RoundedCornerShape(18.dp)).border(1.dp, Line, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(14.dp),
+        modifier.background(fill, RoundedCornerShape(18.dp)).border(1.dp, if (primary) White else Line, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(icon, null, tint = White, modifier = Modifier.size(21.dp))
-        Text(label, color = White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Icon(icon, null, tint = foreground, modifier = Modifier.size(21.dp))
+        Text(label, color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -558,7 +578,7 @@ private fun EditorScreen(
     val cursorLine = cursorPrefix.count { it == '\n' } + 1
     val cursorColumn = cursorPrefix.substringAfterLast('\n').length + 1
     Column(Modifier.fillMaxSize().background(Black)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Panel).padding(horizontal = 8.dp, vertical = 5.dp),
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(Black).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { path ->
                 Row(
@@ -625,10 +645,10 @@ private fun EditorScreen(
             )
         }
         if (symbolBarEnabled) {
-            Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().background(Black).horizontalScroll(rememberScrollState()).padding(7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Tab", "←", "→", "↶", "↷", "{", "}", "(", ")", "[", "]", "<", ">", "/", ";", "=", "\"").forEach { symbol ->
                     Box(
-                        Modifier.widthIn(min = 40.dp).height(40.dp).background(Raised, RoundedCornerShape(10.dp))
+                        Modifier.widthIn(min = 40.dp).height(40.dp).background(Color(0xFF121218), RoundedCornerShape(10.dp))
                             .clickable {
                                 when (symbol) {
                                     "↶" -> vm.undo()
@@ -644,12 +664,13 @@ private fun EditorScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(palette.accent).padding(horizontal = 12.dp, vertical = 5.dp),
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        Row(Modifier.fillMaxWidth().background(Black).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("⎇ main", color = Black, fontSize = 10.sp)
-            Text("Lín $cursorLine, Col $cursorColumn", color = Black, fontSize = 10.sp)
-            Text("UTF-8", color = Black, fontSize = 10.sp)
-            Text(state.activePath.substringAfterLast('.').uppercase(), color = Black, fontSize = 10.sp)
+            Text("⎇ main", color = palette.accent, fontSize = 11.sp)
+            Text("Lín $cursorLine, Col $cursorColumn", color = Dim, fontSize = 11.sp)
+            Text("UTF-8", color = Dim, fontSize = 11.sp)
+            Text(state.activePath.substringAfterLast('.').uppercase(), color = Dim, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("Analizar", vm::analyze, Modifier.weight(1f))
